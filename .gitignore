@@ -7,3 +7,4 @@
 !/para-testar/**/*.pdf
 .venv/
 __pycache__/
+!/terceiros/pac-checks/calibration/**/*.pdf

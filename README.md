@@ -46,9 +46,17 @@ Só depois de ouvir o documento com o NVDA e confirmar a ordem. A partir daí, c
 
 A cada alteração, o GitHub corre o veraPDF e os testes. Os PDF colocados em `para-testar` também são analisados: o relatório fica em **Actions**, na execução, em **Artifacts**.
 
-**Nunca colocar aqui PDF de clientes.** A pasta `local`, os relatórios e as estruturas aprovadas ficam só no computador.
+**Este repositório é público.** Tudo o que estiver em `para-testar` e nos relatórios pode ser visto por qualquer pessoa. Usar só PDF fictícios ou públicos, nunca de clientes: esses testam-se no computador, em `local`. A pasta `local`, os relatórios e as estruturas aprovadas não são enviados para o GitHub.
 
-O PAC não corre aqui: só existe para Windows e não tem linha de comandos. Usa-se à mão, no teste manual.
+### PAC (experimental)
+
+O PAC só existe para Windows e não tem linha de comandos. O workflow **PAC (experimental)** abre-o numa máquina Windows do GitHub e controla a janela, com o código de [pac-checks](https://github.com/jgoetzmann/pac-checks).
+
+> **Não substitui a revisão manual.** Só exporta o separador WCAG: os separadores PDF/UA, Quality e AI têm de ser vistos no PAC. Pode deixar de funcionar quando o PAC for atualizado.
+
+1. Ler a [licença do PAC](https://pac.pdf-accessibility.org/en/resources/general-terms/end-user-license-agreement). Se concordar, criar a variável `ACCEPT_PAC_EULA` com o valor `true` em **Settings > Secrets and variables > Actions > Variables**.
+2. Em **Actions > PAC (experimental) > Run workflow**, escolher a pasta e confirmar.
+3. No fim, abrir a execução e descarregar `pac`, em **Artifacts**.
 
 ## Limites conhecidos
 
@@ -62,3 +70,4 @@ O PAC não corre aqui: só existe para Windows e não tem linha de comandos. Usa
 - `perfis/`: recomendações de correção por origem (`generico`, `quadient`, `word`)
 - `exemplos/`: PDF fictícios, bons e maus, para testar a ferramenta
 - `testes/`: testes automáticos
+- `terceiros/`: código de outros autores, com a respetiva licença

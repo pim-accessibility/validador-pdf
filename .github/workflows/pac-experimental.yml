@@ -1,0 +1,108 @@
+name: PAC (experimental)
+# Corre o PAC a controlar a sua janela. Pode deixar de funcionar quando o PAC mudar.
+# Não substitui a revisão manual no PAC.
+on:
+  workflow_dispatch:
+    inputs:
+      pasta:
+        description: Pasta com os PDF
+        type: choice
+        options: [exemplos/pdf, para-testar]
+        default: exemplos/pdf
+      modo:
+        description: testar, ou diagnosticar se a janela do PAC tiver mudado
+        type: choice
+        options: [testar, diagnosticar]
+        default: testar
+permissions:
+  contents: read
+concurrency: pac
+env:
+  PAC: terceiros/pac-checks
+  VERSAO: 26.1.0.0
+  PASTA: ${{ inputs.pasta }}
+jobs:
+  pac:
+    name: PAC, separador WCAG
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Confirmar que a licença do PAC foi aceite
+        if: vars.ACCEPT_PAC_EULA != 'true'
+        shell: pwsh
+        run: |
+          Write-Host "::error::Falta aceitar a licença do PAC. Ler https://pac.pdf-accessibility.org/en/resources/general-terms/end-user-license-agreement e, se concordar, criar em Settings > Secrets and variables > Actions > Variables a variável ACCEPT_PAC_EULA com o valor true."
+          exit 1
+      - name: Juntar os PDF numa só pasta
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pac-entrada, saida | Out-Null
+          $raiz = (Resolve-Path $env:PASTA).Path
+          $pdfs = @(Get-ChildItem $raiz -Recurse -Filter *.pdf)
+          if (-not $pdfs) { Write-Host "::error::Não há PDF em $env:PASTA."; exit 1 }
+          foreach ($p in $pdfs) {
+            $nome = $p.FullName.Substring($raiz.Length + 1) -replace '[\\/]', '_'
+            Copy-Item $p.FullName (Join-Path pac-entrada $nome)
+          }
+      - name: Instalar o PAC
+        shell: pwsh
+        run: '& "$env:PAC/tools/install-pac.ps1" -Version $env:VERSAO'
+      - name: Instalar o leitor de relatórios (xpdf)
+        shell: pwsh
+        run: |
+          choco install xpdf-utils -y --no-progress
+          $exe = Get-ChildItem C:\ProgramData\chocolatey\lib\xpdf-utils -Recurse -Filter pdftotext.exe |
+                 Sort-Object { $_.FullName -notlike '*bin64*' } | Select-Object -First 1
+          if (-not $exe) { throw 'pdftotext.exe não encontrado' }
+          $exe.DirectoryName | Out-File -Append -FilePath $env:GITHUB_PATH -Encoding utf8
+      - name: Diagnosticar a janela do PAC
+        if: inputs.modo == 'diagnosticar'
+        shell: pwsh
+        run: '& "$env:PAC/tools/pac-macro.ps1" -Mode probe -InputDir "$env:PAC/calibration" -OutDir saida/diagnostico'
+      - name: Calibrar com os PDF de referência
+        if: inputs.modo == 'testar'
+        shell: pwsh
+        run: |
+          & "$env:PAC/tools/pac-macro.ps1" -Mode check -InputDir "$env:PAC/calibration" -OutDir saida/calibracao
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python "$env:PAC/tools/pac_reports.py" calibrate saida/calibracao "$env:PAC/calibration/reference/$env:VERSAO"
+          exit $LASTEXITCODE
+      - name: Testar os PDF
+        if: inputs.modo == 'testar'
+        shell: pwsh
+        run: |
+          $nomes = @(Get-ChildItem pac-entrada -Filter *.pdf | Sort-Object Name | ForEach-Object Name)
+          & "$env:PAC/tools/pac-macro.ps1" -Mode check -InputDir pac-entrada -Files $nomes -OutDir saida/relatorios-pac
+          $macro = $LASTEXITCODE
+          python "$env:PAC/tools/pac_reports.py" validate pac-entrada saida/relatorios-pac $env:VERSAO --reject saida/rejeitados @nomes
+          $valido = $LASTEXITCODE
+          python "$env:PAC/tools/pac_reports.py" summarize saida/relatorios-pac saida/resumo-pac.csv --status saida/relatorios-pac/status.csv --md $env:GITHUB_STEP_SUMMARY
+          if ($macro -or $valido) { exit 1 }
+      - name: Deixar a nota sobre a revisão manual
+        if: always()
+        shell: pwsh
+        run: |
+          $nota = @'
+          ## Falta a revisão manual
+
+          Este teste é experimental e **não substitui a revisão no PAC**.
+
+          - Só exporta o relatório do separador **WCAG**. Os separadores PDF/UA, Quality e AI têm de ser vistos à mão.
+          - Abrir cada PDF no PAC, no Windows, e rever a árvore de etiquetas e a pré-visualização do leitor de ecrã.
+          - Ouvir o documento com o NVDA.
+          - Um resultado sem falhas não prova que o documento é acessível.
+          '@
+          New-Item -ItemType Directory -Force saida | Out-Null
+          $nota | Set-Content saida/LER-PRIMEIRO.md -Encoding utf8
+          $nota | Out-File -Append $env:GITHUB_STEP_SUMMARY -Encoding utf8
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pac
+          path: saida
+          retention-days: 7
+          if-no-files-found: ignore
