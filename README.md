@@ -12,6 +12,8 @@ Testa a acessibilidade de PDF e gera um relatório em português, com recomenda�
 | 2. Regras próprias | Título, idioma, títulos, imagens, tabelas, listas e texto que o leitor de ecrã não lê |
 | 3. Estrutura aprovada | Se a ordem ou as etiquetas mudaram desde que uma pessoa as aprovou |
 
+Porque são precisos os três: nos exemplos deste repositório há 12 PDF com um problema de propósito. O veraPDF rejeita 3. Os outros cumprem as regras automáticas da norma, mas têm problemas reais, como uma tabela sem cabeçalhos ou o prazo de pagamento num texto que não é lido.
+
 ## Instalar no Windows
 
 1. Instalar o [Python](https://www.python.org/downloads/).

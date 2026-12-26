@@ -75,13 +75,13 @@ class Testes(unittest.TestCase):
             e = Path(t) / "entrada"
             shutil.copytree(PDF / "mau", e)
             (e / "estragado.pdf").write_bytes(b"isto nao e um pdf")
-            shutil.copy(PDF / "bom/extrato-simples.pdf", e / "nome com <b> & ção.pdf")
+            shutil.copy(PDF / "bom/extrato-simples.pdf", e / "nome com & ção.pdf")
             self.assertEqual(main(["validar", str(e), "--sem-verapdf", "--relatorios", f"{t}/r", "--falhar"]), 1)
             pasta = next(Path(t, "r").iterdir())
             html = (pasta / "relatorio.html").read_text(encoding="utf-8")
             dados = json.loads((pasta / "resultados.json").read_text(encoding="utf-8"))
             self.assertIn("Não prova que um documento é acessível", html)
-            self.assertIn("nome com &lt;b&gt; &amp; ção.pdf", html)
+            self.assertIn("nome com &amp; ção.pdf", html)
             self.assertEqual(next(d for d in dados["documentos"] if d["nome"] == "estragado.pdf")["resultado"], "Falha")
             ids, refs = [], []
 

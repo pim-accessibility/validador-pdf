@@ -20,6 +20,8 @@ TEMAS = [
      "O leitor de ecrã pode ler mal o texto ou perder a estrutura."),
     ("7.1", "etiquetas", "Problema nas etiquetas ou nos metadados",
      "Parte do conteúdo pode não ser lida ou ser mal identificada."),
+    ("6", "etiquetas", "O ficheiro não está marcado como PDF etiquetado",
+     "O leitor de ecrã pode ignorar a estrutura do documento."),
     ("5", "identificacao", "O ficheiro não declara corretamente a norma PDF/UA",
      "Sem efeito direto na leitura, mas impede a conformidade."),
 ]
