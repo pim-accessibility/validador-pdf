@@ -1,0 +1,64 @@
+# validador-pdf
+
+Testa a acessibilidade de PDF e gera um relatório em português, com recomendações de correção. Serve para qualquer PDF; o Quadient é um dos perfis.
+
+> Um relatório sem falhas **não prova que o documento é acessível**. Falta sempre o teste manual com PAC, NVDA e uma pessoa.
+
+## O que testa
+
+| Nível | O que verifica |
+| --- | --- |
+| 1. veraPDF | Regras da norma PDF/UA que uma máquina consegue verificar |
+| 2. Regras próprias | Título, idioma, títulos, imagens, tabelas, listas e texto que o leitor de ecrã não lê |
+| 3. Estrutura aprovada | Se a ordem ou as etiquetas mudaram desde que uma pessoa as aprovou |
+
+## Instalar no Windows
+
+1. Instalar o [Python](https://www.python.org/downloads/).
+2. Instalar o Java e o [veraPDF](https://docs.verapdf.org/install/). Escolher a pasta `verapdf` dentro da pasta do utilizador, por exemplo `C:\Users\nome\verapdf`, para ser encontrado automaticamente.
+3. Transferir este repositório e abrir `instalar.bat`.
+
+Sem o veraPDF, a ferramenta funciona à mesma e avisa no relatório que o nível 1 não foi executado. Se estiver noutra pasta, indicar o caminho na variável de ambiente `VERAPDF`.
+
+## Usar no Windows
+
+1. Colocar os PDF em `local\pdf`.
+2. Abrir `validar.bat`, ou `validar-quadient.bat` para PDF do Quadient. Também se pode arrastar uma pasta para cima do ficheiro.
+3. O relatório abre no browser e fica guardado em `relatorios`.
+
+## Linha de comandos
+
+```
+python -m validador validar local/pdf --perfil quadient
+python -m validador validar documento.pdf --perfil word --idioma es-ES
+python -m validador aprovar local/pdf --por "Nome de quem reviu"
+```
+
+- `--norma ua2`: valida PDF/UA-2 no veraPDF. As regras próprias não mudam.
+- `--docker`: corre o veraPDF com Docker.
+- `--falhar`: termina com erro se houver falhas, para usar em automatização.
+
+### Aprovar uma estrutura
+
+Só depois de ouvir o documento com o NVDA e confirmar a ordem. A partir daí, cada validação compara o PDF com o mesmo nome. Usar sempre os mesmos dados fictícios; os algarismos são ignorados na comparação.
+
+## No GitHub
+
+A cada alteração, o GitHub corre o veraPDF e os testes. Os PDF colocados em `para-testar` também são analisados: o relatório fica em **Actions**, na execução, em **Artifacts**.
+
+**Nunca colocar aqui PDF de clientes.** A pasta `local`, os relatórios e as estruturas aprovadas ficam só no computador.
+
+O PAC não corre aqui: só existe para Windows e não tem linha de comandos. Usa-se à mão, no teste manual.
+
+## Limites conhecidos
+
+- Não mede contraste nem avalia se a ordem de leitura faz sentido.
+- Pode falhar texto dentro de objetos reutilizados do PDF (*Form XObjects*). Em caso de dúvida, confirmar no PAC.
+- As recomendações do perfil Quadient estão por confirmar com quem desenha os templates.
+
+## Pastas
+
+- `validador/`: a ferramenta
+- `perfis/`: recomendações de correção por origem (`generico`, `quadient`, `word`)
+- `exemplos/`: PDF fictícios, bons e maus, para testar a ferramenta
+- `testes/`: testes automáticos

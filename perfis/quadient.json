@@ -1,0 +1,19 @@
+{
+ "nome": "Quadient",
+ "base": "generico",
+ "onde_corrigir": "Corrigir no template do Quadient e gerar o PDF de novo. Uma correção feita no PDF perde-se no envio seguinte. Recomendações a confirmar com a equipa que desenha os templates.",
+ "recomendacoes": {
+  "sem-etiquetas": "Ativar a etiquetagem na configuração de saída PDF e definir a etiqueta de cada objeto.",
+  "titulo-falta": "Definir o título do documento no template. Pode vir dos dados.",
+  "titulo-fraco": "Substituir o nome do template por um título que identifique o documento. Pode vir dos dados.",
+  "idioma-falta": "Definir o idioma no template. Se houver várias línguas, deve vir dos dados.",
+  "nivel-saltado": "Verificar se um bloco opcional desapareceu e levou o título consigo. Testar todas as variantes.",
+  "titulo-vazio": "Esconder o título quando o bloco opcional não tem conteúdo.",
+  "imagem-sem-alt": "Preencher o texto alternativo da imagem no template, ou ligá-lo a uma variável dos dados.",
+  "tabela-sem-th": "Definir a linha de cabeçalho da tabela e a respetiva etiqueta no template.",
+  "tabela-partida": "Usar uma só tabela que continue entre páginas e tratar o cabeçalho repetido como artefacto.",
+  "texto-solto": "Atribuir uma etiqueta ao objeto no template, ou marcá-lo como artefacto.",
+  "texto-ignorado": "Se houver prazos, valores ou contactos só no cabeçalho ou no rodapé, repeti-los no corpo do documento.",
+  "estrutura-mudou": "Verificar se a ordem dos blocos mudou no template. Se a mudança for intencional, aprovar a nova estrutura."
+ }
+}

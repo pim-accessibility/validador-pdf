@@ -1,0 +1,9 @@
+# Dados de clientes e resultados nunca vão para o repositório
+/local/
+/relatorios/
+/estruturas-aprovadas/
+*.pdf
+!/exemplos/pdf/**/*.pdf
+!/para-testar/**/*.pdf
+.venv/
+__pycache__/

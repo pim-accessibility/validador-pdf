@@ -1,0 +1,48 @@
+name: Testar PDF
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  relatorio:
+    name: veraPDF e relatório
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r requirements.txt
+      - name: Testes da ferramenta
+        run: python -m unittest discover -s testes -t . -v
+      - name: Exemplos, com veraPDF
+        run: |
+          docker pull -q verapdf/cli
+          python -m validador validar exemplos/pdf --docker --aprovadas exemplos/estruturas-aprovadas --relatorios saida/exemplos
+          python testes/confirmar_verapdf.py saida/exemplos
+      - name: PDF da pasta para-testar
+        run: |
+          if find para-testar -iname '*.pdf' | grep -q .; then
+            python -m validador validar para-testar --docker --relatorios saida/para-testar
+          else echo "Sem PDF em para-testar."; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: relatorios
+          path: saida
+          if-no-files-found: ignore
+  windows:
+    name: Ficheiros .bat no Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: .\instalar.bat
+        shell: cmd
+      - run: .\validar-quadient.bat exemplos\pdf
+        shell: cmd
+      - run: .venv\Scripts\python.exe -m unittest discover -s testes -t .
+        shell: cmd

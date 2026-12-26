@@ -1,0 +1,13 @@
+{
+ "nome": "Word",
+ "base": "generico",
+ "onde_corrigir": "Corrigir no documento Word e voltar a exportar para PDF.",
+ "recomendacoes": {
+  "sem-etiquetas": "Ao guardar como PDF, abrir as Opções e ativar as etiquetas de estrutura do documento para acessibilidade.",
+  "sem-titulos": "Aplicar os estilos Título 1, Título 2, etc.",
+  "imagem-sem-alt": "Botão direito na imagem > Ver Texto Alternativo. Se for decorativa, marcar como decorativa.",
+  "tabela-sem-th": "Em Estrutura da Tabela, ativar Linha de Cabeçalho ou Primeira Coluna.",
+  "tabela-partida": "Usar uma só tabela com a opção Repetir Linhas de Cabeçalho.",
+  "lista-falsa": "Usar as listas do Word em vez de escrever as marcas à mão."
+ }
+}
