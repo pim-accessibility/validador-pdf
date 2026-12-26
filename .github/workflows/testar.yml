@@ -33,7 +33,7 @@ jobs:
           path: saida
           if-no-files-found: ignore
   windows:
-    name: Ficheiros .bat no Windows
+    name: Instalação no Windows
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,5 +44,23 @@ jobs:
         shell: cmd
       - run: .\validar-quadient.bat exemplos\pdf
         shell: cmd
+      - run: .venv\Scripts\python.exe testes\confirmar_verapdf.py relatorios
+        shell: cmd
       - run: .venv\Scripts\python.exe -m unittest discover -s testes -t .
         shell: cmd
+  mac:
+    name: Instalação no Mac (${{ matrix.maquina }})
+    strategy:
+      fail-fast: false
+      matrix:
+        maquina: [macos-15-intel, macos-15]
+    runs-on: ${{ matrix.maquina }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: ./instalar-mac.command
+      - run: ./validar-mac.command exemplos/pdf
+      - run: .venv/bin/python testes/confirmar_verapdf.py relatorios
+      - run: .venv/bin/python -m unittest discover -s testes -t .

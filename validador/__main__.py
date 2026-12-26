@@ -32,7 +32,7 @@ def validar(a):
     if a.sem_verapdf:
         erro = "Foi pedido para não o usar."
     elif not comando:
-        erro = "O veraPDF não foi encontrado neste computador. Ver «Instalar» no README."
+        erro = "O veraPDF não foi encontrado neste computador. Abrir o instalador outra vez: instalar.bat no Windows, instalar-mac.command no Mac."
     else:
         try:
             vera, versao, bruto = verapdf.correr(lista, base, a.norma, comando)
@@ -97,6 +97,17 @@ def aprovar(a):
     return 0
 
 
+def janela(a):
+    import os
+    import subprocess
+    cmd = verapdf.procurar()
+    gui = Path(cmd).with_name("verapdf-gui.bat" if os.name == "nt" else "verapdf-gui") if cmd else None
+    if not gui or not gui.is_file():
+        print("O veraPDF não está instalado.")
+        return 1
+    return subprocess.run([str(gui)], env=verapdf.ambiente()).returncode
+
+
 def main(argv=None):
     for s in (sys.stdout, sys.stderr):  # acentos na consola do Windows
         if hasattr(s, "reconfigure"):
@@ -115,6 +126,8 @@ def main(argv=None):
     v.add_argument("--falhar", action="store_true", help="termina com código 1 se houver falhas")
     v.add_argument("--abrir", action="store_true", help="abre o relatório no browser")
     v.set_defaults(f=validar)
+    j = sub.add_parser("janela-verapdf", help="abre a janela do veraPDF")
+    j.set_defaults(f=janela)
     p = sub.add_parser("aprovar", help="guarda a estrutura revista por uma pessoa")
     p.add_argument("entrada")
     p.add_argument("--por", required=True, help="nome de quem reviu")

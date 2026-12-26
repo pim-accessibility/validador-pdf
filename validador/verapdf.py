@@ -27,9 +27,33 @@ TEMAS = [
 ]
 
 
+FERRAMENTAS = Path(__file__).resolve().parent.parent / "ferramentas"
+
+
+def instalado_aqui():
+    f = FERRAMENTAS / "verapdf" / ("verapdf.bat" if os.name == "nt" else "verapdf")
+    return str(f) if f.is_file() else None
+
+
+def java_local():
+    """Pasta do Java instalado por instalar_ferramentas.py (no Mac fica em Contents/Home)."""
+    for p in (FERRAMENTAS / "java" / "Contents" / "Home", FERRAMENTAS / "java"):
+        if (p / "bin").is_dir():
+            return p
+    return None
+
+
+def ambiente():
+    amb = dict(os.environ)
+    if j := java_local():
+        amb["JAVA_HOME"] = str(j)
+        amb["PATH"] = str(j / "bin") + os.pathsep + amb.get("PATH", "")
+    return amb
+
+
 def procurar():
-    """Procura o veraPDF: variável VERAPDF, PATH e pastas habituais."""
-    if v := os.environ.get("VERAPDF"):
+    """Procura o veraPDF: variável VERAPDF, pasta «ferramentas», PATH e pastas habituais."""
+    if v := os.environ.get("VERAPDF") or instalado_aqui():
         return v
     for nome in ("verapdf", "verapdf.bat"):
         if c := shutil.which(nome):
@@ -89,7 +113,7 @@ def correr(pdfs, base, norma="ua1", comando=None):
     else:
         cmd = [comando]
         nomes = {str(p.resolve()): p for p in pdfs}
-    r = subprocess.run(cmd + ["-f", norma, "--format", "xml"] + list(nomes), capture_output=True)
+    r = subprocess.run(cmd + ["-f", norma, "--format", "xml"] + list(nomes), capture_output=True, env=ambiente())
     try:
         lido, versao = ler_relatorio(r.stdout, norma)
     except ET.ParseError:

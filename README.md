@@ -14,18 +14,27 @@ Testa a acessibilidade de PDF e gera um relatório em português, com recomenda�
 
 Porque são precisos os três: nos exemplos deste repositório há 12 PDF com um problema de propósito. O veraPDF rejeita 3. Os outros cumprem as regras automáticas da norma, mas têm problemas reais, como uma tabela sem cabeçalhos ou o prazo de pagamento num texto que não é lido.
 
-## Instalar no Windows
+## Instalar
 
-1. Instalar o [Python](https://www.python.org/downloads/).
-2. Instalar o Java e o [veraPDF](https://docs.verapdf.org/install/). Escolher a pasta `verapdf` dentro da pasta do utilizador, por exemplo `C:\Users\nome\verapdf`, para ser encontrado automaticamente.
-3. Transferir este repositório e abrir `instalar.bat`.
+O instalador põe o Java e o veraPDF na pasta `ferramentas`, dentro desta. Não precisa de administrador e não altera o resto do computador. Só é preciso ter o [Python](https://www.python.org/downloads/) 3.10 ou superior.
 
-Sem o veraPDF, a ferramenta funciona à mesma e avisa no relatório que o nível 1 não foi executado. Se estiver noutra pasta, indicar o caminho na variável de ambiente `VERAPDF`.
+| | Windows | Mac |
+| --- | --- | --- |
+| Instalar | `instalar.bat` | `instalar-mac.command` |
+| Validar PDF | `validar.bat` ou `validar-quadient.bat` | `validar-mac.command` |
+| Abrir a janela do veraPDF | `abrir-verapdf.bat` | `abrir-verapdf-mac.command` |
+| PAC | Instalado pelo `instalar.bat`, depois de aceitar a licença | Não existe para Mac |
 
-## Usar no Windows
+No Mac, abrir o Terminal e colar esta linha. Fica tudo em `validador-pdf`, na pasta do utilizador:
 
-1. Colocar os PDF em `local\pdf`.
-2. Abrir `validar.bat`, ou `validar-quadient.bat` para PDF do Quadient. Também se pode arrastar uma pasta para cima do ficheiro.
+```
+cd ~ && curl -L https://github.com/pim-accessibility/validador-pdf/archive/refs/heads/main.zip -o validador-pdf.zip && unzip -q validador-pdf.zip && mv validador-pdf-main validador-pdf && rm validador-pdf.zip && bash validador-pdf/instalar-mac.command
+```
+
+## Usar
+
+1. Colocar os PDF em `local/pdf`.
+2. Abrir o ficheiro de validar. No Windows, também se pode arrastar uma pasta para cima dele.
 3. O relatório abre no browser e fica guardado em `relatorios`.
 
 ## Linha de comandos

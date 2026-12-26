@@ -3,6 +3,8 @@ import json
 import sys
 from pathlib import Path
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 d = json.loads(next(Path(sys.argv[1]).rglob("resultados.json")).read_text(encoding="utf-8"))
 for x in d["documentos"]:
     print(x["nome"], "|", x["verapdf"], "|", [(p["criterio"], p["original"][:110]) for p in x["problemas"] if p["original"]])

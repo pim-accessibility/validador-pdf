@@ -5,6 +5,7 @@
 *.pdf
 !/exemplos/pdf/**/*.pdf
 !/para-testar/**/*.pdf
+/ferramentas/
 .venv/
 __pycache__/
 !/terceiros/pac-checks/calibration/**/*.pdf
