@@ -16,7 +16,7 @@ Porque são precisos os três: nos exemplos deste repositório há 12 PDF com um
 
 ## Instalar
 
-O instalador põe o Java e o veraPDF na pasta `ferramentas`, dentro desta. Não precisa de administrador e não altera o resto do computador. Só é preciso ter o [Python](https://www.python.org/downloads/) 3.10 ou superior.
+O instalador põe o Java e o veraPDF na pasta `ferramentas`, dentro desta. Não precisa de administrador e não altera o resto do computador. No Windows, é preciso ter o [Python](https://www.python.org/downloads/) 3.10 ou superior. No Mac, é instalado se faltar.
 
 | | Windows | Mac |
 | --- | --- | --- |
@@ -25,10 +25,10 @@ O instalador põe o Java e o veraPDF na pasta `ferramentas`, dentro desta. Não 
 | Abrir a janela do veraPDF | `abrir-verapdf.bat` | `abrir-verapdf-mac.command` |
 | PAC | Instalado pelo `instalar.bat`, depois de aceitar a licença | Não existe para Mac |
 
-No Mac, abrir o Terminal e colar esta linha. Fica tudo em `validador-pdf`, na pasta do utilizador:
+No Mac, abrir o Terminal e colar esta linha. Instala tudo, incluindo o Python se faltar, em `validador-pdf`, na pasta do utilizador. Serve também para atualizar:
 
 ```
-cd ~ && curl -L https://github.com/pim-accessibility/validador-pdf/archive/refs/heads/main.zip -o validador-pdf.zip && unzip -q validador-pdf.zip && mv validador-pdf-main validador-pdf && rm validador-pdf.zip && bash validador-pdf/instalar-mac.command
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/pim-accessibility/validador-pdf/main/obter-mac.sh)"
 ```
 
 ## Usar

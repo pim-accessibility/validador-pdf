@@ -64,3 +64,7 @@ jobs:
       - run: ./validar-mac.command exemplos/pdf
       - run: .venv/bin/python testes/confirmar_verapdf.py relatorios
       - run: .venv/bin/python -m unittest discover -s testes -t .
+      - name: Linha única do README, sem usar o Python do computador
+        run: |
+          FORCAR_PYTHON=1 bash obter-mac.sh
+          cd ~/validador-pdf && ls ferramentas && .venv/bin/python testes/confirmar_verapdf.py relatorios
