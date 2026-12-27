@@ -98,7 +98,13 @@ def ler_relatorio(xml, norma="ua1"):
                 f"{nome} {cl}, teste {r.get('testNumber')}", impacto, "1. veraPDF",
                 ocorrencias=int(r.get("failedChecks") or 1),
                 original=" ".join(filter(None, [r.findtext("description"), msg.strip()]))))
-        saida[caminho] = (rel.get("isCompliant") == "true", problemas)
+        ok = rel.get("isCompliant") == "true"
+        if rel.get("jobEndStatus", "normal") != "normal":  # análise interrompida: o que falta pode ter falhas
+            ok = None
+        if ok is False and not problemas:
+            problemas.append(Problema("verapdf-outro-sem-detalhe", FALHA, "Não cumpre a norma, mas o veraPDF não indicou a regra",
+                                      nome, "Abrir o ficheiro na janela do veraPDF para ver a causa.", "1. veraPDF"))
+        saida[caminho] = (ok, problemas)
     return saida, (raiz.find("buildInformation/releaseDetails").get("version")
                    if raiz.find("buildInformation/releaseDetails") is not None else "")
 

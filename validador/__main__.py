@@ -9,6 +9,8 @@ from pathlib import Path
 from . import __version__, comparar, regras, relatorio, verapdf
 from .estrutura import ler
 
+DESFAZER = "Deixar só a que vale na pasta das aprovações e mover as outras para fora."
+
 
 def pdfs_de(entrada):
     entrada = Path(entrada)
@@ -37,18 +39,27 @@ def validar(a):
         try:
             vera, versao, bruto = verapdf.correr(lista, base, a.norma, comando)
             (saida / "verapdf.xml").write_bytes(bruto)
-        except (RuntimeError, OSError) as ex:
+        except (RuntimeError, OSError, ValueError) as ex:
             erro = f"O veraPDF deu erro: {ex}"
 
+    # Calculadas uma só vez: um PDF exportado de novo a meio da execução continua a ser o mesmo.
+    chaves = {pdf: comparar.deste(a.aprovadas, pdf) for pdf in lista}
+    aprovacoes, ilegiveis, duplicadas = comparar.indice(a.aprovadas)
+    avisos = [f"Não foi possível ler a estrutura aprovada {f}: {ex}" for f, ex, _ in ilegiveis]
+    avisos += [f"Há mais do que uma aprovação do mesmo PDF e nenhuma foi usada: {', '.join(map(str, fs))}. {DESFAZER}" for fs in duplicadas.values()]
     docs = []
     for pdf in lista:
         nome = pdf.relative_to(base).as_posix()
-        d = {"nome": nome, "doc": None, "problemas": [], "dif": [], "verapdf": "Não executado", "estrutura": "Não existe"}
+        d = {"nome": nome, "doc": None, "problemas": [], "dif": [], "faltas": [], "aprovacao_de": None, "verapdf": "Não executado", "estrutura": "Não existe"}
         docs.append(d)
         if pdf in vera:
             ok, ps = vera[pdf]
             d["verapdf"] = {True: "Cumpre", False: "Não cumpre", None: "Não analisado"}[ok]
             d["problemas"] += ps
+            if ok is None:
+                d["faltas"].append("O veraPDF não analisou este documento.")
+        else:
+            d["faltas"].append("O veraPDF não foi executado.")
         try:
             d["doc"] = doc = ler(pdf)
         except Exception as ex:  # um PDF estragado não pode parar os outros
@@ -56,30 +67,62 @@ def validar(a):
             d["problemas"].append(regras.Problema("ilegivel", regras.FALHA, "Não foi possível abrir o ficheiro", "Não aplicável",
                                                   "O documento não foi testado.", "2. Regras próprias", exemplo=d["erro"]))
             continue
-        d["problemas"] += regras.avaliar(doc, a.idioma)
-        c = comparar.comparar(doc, comparar.ficheiro(a.aprovadas, pdf, base))
+        try:
+            d["problemas"] += regras.avaliar(doc, a.idioma)
+        except Exception as ex:
+            d["faltas"].append(f"As regras próprias deram erro: {type(ex).__name__}: {ex}")
+        chave = chaves[pdf]
+        aprovacao = comparar.ficheiro(a.aprovadas, pdf, base, aprovacoes, chave)
+        try:
+            if chave not in aprovacoes and (fs := comparar.repetidas(a.aprovadas, pdf, base, duplicadas, chave)):
+                d["estrutura"] = "Duplicada"
+                d["faltas"].append(f"Não foi comparado com a estrutura aprovada, porque há mais do que uma: {', '.join(map(str, fs))}.")
+                continue
+            c = comparar.comparar(doc, aprovacao, a.aprovadas)
+        except Exception as ex:  # uma aprovação estragada não pode parar os outros
+            c = None
+            d["estrutura"] = "Ilegível"
+            d["faltas"].append(f"A comparação com a estrutura aprovada ({aprovacao.name}) deu erro: {type(ex).__name__}: {ex}")
         if c is not None:
             d["problemas"] += c[0]
             d["dif"] = c[1]
             d["estrutura"] = "Diferente" if c[1] else "Igual"
+            d["aprovacao_de"] = comparar.outro_ficheiro(aprovacao, a.aprovadas, pdf)
+            if d["aprovacao_de"]:
+                d["estrutura"] += f" (aprovação de {comparar.DESCONHECIDA if d['aprovacao_de'] == comparar.DESCONHECIDA else 'outro ficheiro'})"
+        if (c is None or d["aprovacao_de"]) and d["estrutura"] != "Ilegível" and (f := comparar.ilegivel_deste(pdf, ilegiveis)):
+            d["estrutura"] = "Ilegível"
+            d["faltas"].append(f"A estrutura aprovada deste documento pode estar em {f.name}, que não se consegue ler.")
 
-    info = {"data": agora.strftime("%d/%m/%Y, %H:%M"), "versao": __version__, "verapdf_versao": versao, "verapdf_erro": erro,
+    resultados = [relatorio.resultado(d["problemas"], d["faltas"]) for d in docs]
+    por_analisar = sum(d["verapdf"] == "Não analisado" for d in docs)
+    if por_analisar:
+        avisos.append(f"O veraPDF não analisou {relatorio.plural(por_analisar, 'documento', 'documentos')}. Ver a coluna veraPDF.")
+    info = {"avisos": avisos, "data": agora.strftime("%d/%m/%Y, %H:%M"), "versao": __version__, "verapdf_versao": versao, "verapdf_erro": erro,
             "norma": {"ua1": "PDF/UA-1", "ua2": "PDF/UA-2"}[a.norma], "idioma": a.idioma}
     (saida / "relatorio.html").write_text(relatorio.gerar(docs, perfil, info), encoding="utf-8")
     (saida / "resultados.json").write_text(json.dumps(
-        {**info, "documentos": [{"nome": d["nome"], "resultado": relatorio.resultado(d["problemas"]), "verapdf": d["verapdf"],
-                                 "estrutura": d["estrutura"], "problemas": [asdict(p) for p in d["problemas"]]} for d in docs]},
+        {**info, "documentos": [{"nome": d["nome"], "resultado": r, "verapdf": d["verapdf"], "estrutura": d["estrutura"],
+                                 "aprovacao_de": d["aprovacao_de"], "faltas": d["faltas"], "problemas": [asdict(p) for p in d["problemas"]]} for d, r in zip(docs, resultados)]},
         ensure_ascii=False, indent=1), encoding="utf-8")
 
-    for d in docs:
-        print(f"{relatorio.resultado(d['problemas']):24} {d['nome']}")
+    for d, r in zip(docs, resultados):
+        print(f"{r:24} {d['nome']}")
     if erro:
         print(f"\nAVISO: nível 1 não executado. {erro}")
+    for x in avisos:
+        print(f"\nAVISO: {x}")
     print(f"\nRelatório: {(saida / 'relatorio.html').resolve()}")
     if a.abrir:
         import webbrowser
         webbrowser.open((saida / "relatorio.html").resolve().as_uri())
-    return 1 if a.falhar and any(relatorio.resultado(d["problemas"]) == regras.FALHA for d in docs) else 0
+    if not a.falhar:
+        return 0
+    if regras.FALHA in resultados:
+        return 1
+    # Dispensar o veraPDF com --sem-verapdf é uma escolha, não um erro.
+    faltas = [f for d in docs for f in d["faltas"] if not (a.sem_verapdf and f == "O veraPDF não foi executado.")]
+    return 3 if faltas else 0
 
 
 def aprovar(a):
@@ -87,14 +130,61 @@ def aprovar(a):
     if not lista:
         print(f"Não há PDF em {a.entrada}.")
         return 2
+    chaves = {pdf: comparar.deste(a.aprovadas, pdf) for pdf in lista}
+    aprovacoes, ilegiveis, duplicadas = comparar.indice(a.aprovadas)
+    for f, ex, _ in ilegiveis:
+        print(f"AVISO: não foi possível ler a estrutura aprovada {f}: {ex}")
+
+    # Primeiro lê tudo; só depois grava. A aprovação de um PDF que falhou não pode ser ocupada por outro.
+    prontos, protegidas, falhou = [], [], False
     for pdf in lista:
-        doc = ler(pdf)
-        if not doc.etiquetado:
-            print(f"Não aprovado, sem etiquetas: {pdf.name}")
+        nome, chave = pdf.relative_to(base).as_posix(), chaves[pdf]
+        motivo, fs = None, []
+        try:
+            doc = ler(pdf)
+            if doc.etiquetado:
+                dados = comparar.conteudo(doc, a.por, a.aprovadas)
+            else:
+                motivo = "sem etiquetas"
+            fs = comparar.repetidas(a.aprovadas, pdf, base, duplicadas, chave)
+        except Exception as ex:  # um PDF estragado não pode parar os outros
+            motivo = f"{type(ex).__name__}: {ex}"
+        if not motivo and fs and (chave in duplicadas or a.substituir):
+            motivo = f"há mais do que uma aprovação do mesmo PDF: {', '.join(map(str, fs))}. {DESFAZER}"
+        if motivo:
+            print(f"Não aprovado: {nome}. Motivo: {motivo}")
+            falhou = True
+            protegidas += [aprovacoes[chave]] if chave in aprovacoes else []
+        else:
+            prontos.append((pdf, nome, chave, dados))
+
+    for pdf, nome, chave, dados in prontos:
+        propria = aprovacoes.get(chave)
+        destino, outro, anteriores = propria, None, []
+        try:
+            destino, existente = comparar.onde_guardar(a.aprovadas, pdf, base, aprovacoes, chave, a.substituir, protegidas)
+            outro = existente and comparar.outro_ficheiro(existente, a.aprovadas, pdf)
+            anteriores.append(comparar.guardar(destino, dados))
+            protegidas.append(destino)
+            if propria and not comparar.mesmo(propria, destino):
+                anteriores.append(comparar.arquivar(propria))  # este PDF passou para «destino»
+        except OSError as ex:
+            print(f"Não aprovado, ou aprovado só em parte: {nome}. Motivo: {ex}")
+            falhou = True
+            protegidas += [f for f in (propria, destino) if f]
+            for f in filter(None, anteriores):
+                print(f"  A versão anterior de {destino.name} ({outro or nome}) ficou guardada em {f}")
             continue
-        comparar.aprovar(doc, comparar.ficheiro(a.aprovadas, pdf, base), a.por)
-        print(f"Estrutura guardada: {pdf.name}")
-    return 0
+        aprovacoes = {o: f for o, f in aprovacoes.items() if o != chave and not comparar.mesmo(f, destino)} | {chave: destino}
+        print(f"Estrutura guardada: {nome}")
+        if existente and destino == existente:
+            print(f"  Substituiu a aprovação com o mesmo nome ({outro}).")
+        elif existente:
+            print(f"  Já havia uma aprovação com o mesmo nome ({outro}). Ficaram as duas; esta está em {destino.name}. "
+                  "Se for uma nova versão do mesmo documento, repetir com --substituir.")
+        for f in filter(None, anteriores):
+            print(f"  A versão anterior ficou guardada em {f}")
+    return 1 if falhou else 0
 
 
 def janela(a):
@@ -123,7 +213,7 @@ def main(argv=None):
     v.add_argument("--relatorios", default="relatorios")
     v.add_argument("--docker", action="store_true", help="corre o veraPDF com Docker")
     v.add_argument("--sem-verapdf", action="store_true")
-    v.add_argument("--falhar", action="store_true", help="termina com código 1 se houver falhas")
+    v.add_argument("--falhar", action="store_true", help="termina com código 1 se houver falhas, ou 3 se faltarem verificações")
     v.add_argument("--abrir", action="store_true", help="abre o relatório no browser")
     v.set_defaults(f=validar)
     j = sub.add_parser("janela-verapdf", help="abre a janela do veraPDF")
@@ -132,6 +222,7 @@ def main(argv=None):
     p.add_argument("entrada")
     p.add_argument("--por", required=True, help="nome de quem reviu")
     p.add_argument("--aprovadas", default="estruturas-aprovadas")
+    p.add_argument("--substituir", action="store_true", help="substitui a aprovação de outro ficheiro com o mesmo nome")
     p.set_defaults(f=aprovar)
     a = ap.parse_args(argv)
     return a.f(a)

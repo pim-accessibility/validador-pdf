@@ -180,24 +180,52 @@ GRUPOS = {"Document", "Part", "Sect", "Div", "Art", "NonStruct", "Span", "THead"
 
 def linhas(doc, normalizar=False):
     """Árvore em linhas de texto, pela ordem em que o leitor de ecrã a percorre."""
-    saida = []
+    saida, pendente = [], []
+
+    def limpar(t):
+        t = re.sub(r"\s+", " ", t).strip()
+        return re.sub(r"\d", "9", t) if normalizar else t
+
+    def despejar(nivel):
+        """Escreve o texto que está ao lado de outros elementos, e não dentro deles."""
+        t = limpar("".join(pendente))
+        pendente.clear()
+        if t:
+            saida.append("  " * nivel + f"(texto): {t}")
+
+    def visivel(n):
+        return n.tipo not in GRUPOS or n.alt is not None
 
     def visitar(n, nivel):
-        mostra = n.tipo not in GRUPOS
-        folha = not any(f.tipo not in GRUPOS for g in n.filhos for f in g.percorrer())
+        mostra = visivel(n)
+        folha = not any(visivel(f) for g in n.filhos for f in g.percorrer())
         if mostra:
-            t = n.texto() if folha else ""
-            if normalizar:
-                t = re.sub(r"\d", "9", t)
+            despejar(nivel)
+            t = limpar(n.texto()) if folha else ""
             l = "  " * nivel + n.tipo
             if n.scope:
                 l += f" [{n.scope}]"
             if n.alt is not None:
                 l += f" (alternativa: {n.alt})"
             saida.append(l + (f": {t}" if t else ""))
-        for f in n.filhos:
-            visitar(f, nivel + mostra)
+            if folha:
+                return
+        separa = n.tipo != "Span"  # um Span faz parte da frase; os outros grupos são blocos
+        if separa:
+            despejar(nivel)
+        # Com ActualText, os filhos não estão em «textos». Os que têm elementos visíveis continuam a contar.
+        presentes = {id(x) for x in n.textos}
+        for x in n.textos + [f for f in n.filhos if id(f) not in presentes and any(visivel(g) for g in f.percorrer())]:
+            if isinstance(x, str):
+                pendente.append(x)
+            else:
+                visitar(x, nivel + mostra)
+        if separa:
+            despejar(nivel + mostra)
+        else:
+            pendente.append(" ")
 
     for r in doc.raizes:
         visitar(r, 0)
+    despejar(0)
     return saida

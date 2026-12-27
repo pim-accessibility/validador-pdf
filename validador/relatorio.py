@@ -4,7 +4,7 @@ from html import escape as e
 from pathlib import Path
 
 from .estrutura import linhas
-from .regras import FALHA, REVER
+from .regras import FALHA, INCOMPLETO, REVER
 
 PERFIS = Path(__file__).resolve().parent.parent / "perfis"
 
@@ -53,9 +53,12 @@ def recomendacao(perfil, regra):
     return r.get(chave) or r["outro"]
 
 
-def resultado(problemas):
+def resultado(problemas, faltas=()):
+    """faltas: verificações que não foram feitas. Sem elas, não se pode dizer que não há falhas."""
     if any(p.estado == FALHA for p in problemas):
         return FALHA
+    if faltas:
+        return INCOMPLETO
     return REVER if problemas else "Sem falhas automáticas"
 
 
@@ -91,13 +94,15 @@ Cada problema conta uma vez, mesmo que apareça em vários documentos.</p>
     if info["verapdf_erro"]:
         o.append(f'<p class="aviso"><strong>O nível 1 (veraPDF) não foi executado.</strong> {e(info["verapdf_erro"])} '
                  'A conformidade com a norma PDF/UA não foi verificada.</p>')
+    for x in info["avisos"]:
+        o.append(f'<p class="aviso"><strong>Aviso:</strong> {e(x)}</p>')
     o.append('<div class="rolar" tabindex="0" role="region" aria-label="Resultado por documento"><table><caption>Resultado por documento</caption><thead><tr>'
              '<th scope="col">Documento</th><th scope="col">Resultado</th><th scope="col">Falhas</th><th scope="col">A rever</th>'
              '<th scope="col">veraPDF</th><th scope="col">Estrutura aprovada</th></tr></thead><tbody>')
     for i, d in enumerate(docs):
         f = len({p.regra for p in d["problemas"] if p.estado == FALHA})
         r = len({p.regra for p in d["problemas"] if p.estado == REVER})
-        o.append(f'<tr><th scope="row"><a href="#doc{i}">{e(d["nome"])}</a></th><td>{resultado(d["problemas"])}</td>'
+        o.append(f'<tr><th scope="row"><a href="#doc{i}">{e(d["nome"])}</a></th><td>{resultado(d["problemas"], d["faltas"])}</td>'
                  f'<td>{f}</td><td>{r}</td><td>{e(d["verapdf"])}</td><td>{e(d["estrutura"])}</td></tr>')
     o.append("</tbody></table></div>")
 
@@ -124,7 +129,8 @@ Cada problema conta uma vez, mesmo que apareça em vários documentos.</p>
             o.append(f'<dt>Mensagem original do veraPDF</dt><dd lang="en">{e(p.original)}</dd>')
         o.append("</dl></section>")
     if not grupos:
-        o.append("<p>Não foram encontradas falhas automáticas.</p>")
+        o.append("<p>Não foram encontradas falhas automáticas, mas há verificações que não foram feitas. Ver o detalhe por documento.</p>"
+                 if any(d["faltas"] for d in docs) else "<p>Não foram encontradas falhas automáticas.</p>")
 
     o.append('<h2 id="manual">Testes manuais que faltam</h2><ul>' + "".join(f"<li>{e(m)}</li>" for m in MANUAL) + "</ul>")
 
@@ -132,12 +138,16 @@ Cada problema conta uma vez, mesmo que apareça em vários documentos.</p>
     for i, d in enumerate(docs):
         x = d["doc"]
         o.append(f'<h3 id="doc{i}">{e(d["nome"])}</h3>')
+        if d["faltas"]:
+            o.append(f'<p><strong>Verificações por fazer:</strong> {e(" ".join(d["faltas"]))}</p>')
         if x is None:
             o.append(f'<p>Não foi possível abrir este ficheiro: {e(d["erro"])}</p>')
             continue
         o.append(f'<dl><dt>Título</dt><dd>{e(x.titulo or "Em falta")}</dd><dt>Idioma</dt><dd>{e(x.idioma or "Em falta")}</dd>'
                  f'<dt>Norma declarada</dt><dd>{"PDF/UA-" + e(x.pdfua) if x.pdfua else "Nenhuma"}</dd><dt>Páginas</dt><dd>{x.paginas}</dd>'
                  f'<dt>Programa que gerou o PDF</dt><dd>{e(x.produtor or "Não indicado")}</dd></dl>')
+        if d["aprovacao_de"]:
+            o.append(f'<p>Não há uma aprovação confirmada deste ficheiro. Foi comparado com a que tem o mesmo nome: {e(d["aprovacao_de"])}.</p>')
         if d["dif"]:
             o.append("<details open><summary>Diferenças em relação à estrutura aprovada</summary>"
                      "<p>As linhas com «-» estavam na versão aprovada. As linhas com «+» são novas. Os algarismos aparecem como 9.</p>"
