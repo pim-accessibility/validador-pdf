@@ -9,6 +9,8 @@ from pathlib import Path
 from . import __version__, comparar, regras, relatorio, verapdf
 from .estrutura import ler
 
+DESFAZER = "Deixar só a que vale na pasta das aprovações e mover as outras para fora."
+
 
 def pdfs_de(entrada):
     entrada = Path(entrada)
@@ -40,8 +42,11 @@ def validar(a):
         except (RuntimeError, OSError, ValueError) as ex:
             erro = f"O veraPDF deu erro: {ex}"
 
-    aprovacoes, ilegiveis = comparar.indice(a.aprovadas)
-    avisos = [f"Não foi possível ler a estrutura aprovada {f}: {ex}" for f, ex in ilegiveis]
+    # Calculadas uma só vez: um PDF exportado de novo a meio da execução continua a ser o mesmo.
+    chaves = {pdf: comparar.deste(a.aprovadas, pdf) for pdf in lista}
+    aprovacoes, ilegiveis, duplicadas = comparar.indice(a.aprovadas)
+    avisos = [f"Não foi possível ler a estrutura aprovada {f}: {ex}" for f, ex, _ in ilegiveis]
+    avisos += [f"Há mais do que uma aprovação do mesmo PDF e nenhuma foi usada: {', '.join(map(str, fs))}. {DESFAZER}" for fs in duplicadas.values()]
     docs = []
     for pdf in lista:
         nome = pdf.relative_to(base).as_posix()
@@ -66,8 +71,13 @@ def validar(a):
             d["problemas"] += regras.avaliar(doc, a.idioma)
         except Exception as ex:
             d["faltas"].append(f"As regras próprias deram erro: {type(ex).__name__}: {ex}")
-        aprovacao = comparar.ficheiro(a.aprovadas, pdf, base, aprovacoes)
+        chave = chaves[pdf]
+        aprovacao = comparar.ficheiro(a.aprovadas, pdf, base, aprovacoes, chave)
         try:
+            if chave not in aprovacoes and (fs := comparar.repetidas(a.aprovadas, pdf, base, duplicadas, chave)):
+                d["estrutura"] = "Duplicada"
+                d["faltas"].append(f"Não foi comparado com a estrutura aprovada, porque há mais do que uma: {', '.join(map(str, fs))}.")
+                continue
             c = comparar.comparar(doc, aprovacao, a.aprovadas)
         except Exception as ex:  # uma aprovação estragada não pode parar os outros
             c = None
@@ -82,7 +92,7 @@ def validar(a):
                 d["estrutura"] += f" (aprovação de {comparar.DESCONHECIDA if d['aprovacao_de'] == comparar.DESCONHECIDA else 'outro ficheiro'})"
         if (c is None or d["aprovacao_de"]) and d["estrutura"] != "Ilegível" and (f := comparar.ilegivel_deste(pdf, ilegiveis)):
             d["estrutura"] = "Ilegível"
-            d["faltas"].append(f"A estrutura aprovada deste documento pode ser a do ficheiro {f.name}, que não se consegue ler.")
+            d["faltas"].append(f"A estrutura aprovada deste documento pode estar em {f.name}, que não se consegue ler.")
 
     resultados = [relatorio.resultado(d["problemas"], d["faltas"]) for d in docs]
     por_analisar = sum(d["verapdf"] == "Não analisado" for d in docs)
@@ -120,29 +130,61 @@ def aprovar(a):
     if not lista:
         print(f"Não há PDF em {a.entrada}.")
         return 2
-    aprovacoes, _ = comparar.indice(a.aprovadas)
-    guardados = []
+    chaves = {pdf: comparar.deste(a.aprovadas, pdf) for pdf in lista}
+    aprovacoes, ilegiveis, duplicadas = comparar.indice(a.aprovadas)
+    for f, ex, _ in ilegiveis:
+        print(f"AVISO: não foi possível ler a estrutura aprovada {f}: {ex}")
+
+    # Primeiro lê tudo; só depois grava. A aprovação de um PDF que falhou não pode ser ocupada por outro.
+    prontos, protegidas, falhou = [], [], False
     for pdf in lista:
-        doc = ler(pdf)
-        if not doc.etiquetado:
-            print(f"Não aprovado, sem etiquetas: {pdf.name}")
+        nome, chave = pdf.relative_to(base).as_posix(), chaves[pdf]
+        motivo, fs = None, []
+        try:
+            doc = ler(pdf)
+            if doc.etiquetado:
+                dados = comparar.conteudo(doc, a.por, a.aprovadas)
+            else:
+                motivo = "sem etiquetas"
+            fs = comparar.repetidas(a.aprovadas, pdf, base, duplicadas, chave)
+        except Exception as ex:  # um PDF estragado não pode parar os outros
+            motivo = f"{type(ex).__name__}: {ex}"
+        if not motivo and fs and (chave in duplicadas or a.substituir):
+            motivo = f"há mais do que uma aprovação do mesmo PDF: {', '.join(map(str, fs))}. {DESFAZER}"
+        if motivo:
+            print(f"Não aprovado: {nome}. Motivo: {motivo}")
+            falhou = True
+            protegidas += [aprovacoes[chave]] if chave in aprovacoes else []
+        else:
+            prontos.append((pdf, nome, chave, dados))
+
+    for pdf, nome, chave, dados in prontos:
+        propria = aprovacoes.get(chave)
+        destino, outro, anteriores = propria, None, []
+        try:
+            destino, existente = comparar.onde_guardar(a.aprovadas, pdf, base, aprovacoes, chave, a.substituir, protegidas)
+            outro = existente and comparar.outro_ficheiro(existente, a.aprovadas, pdf)
+            anteriores.append(comparar.guardar(destino, dados))
+            protegidas.append(destino)
+            if propria and not comparar.mesmo(propria, destino):
+                anteriores.append(comparar.arquivar(propria))  # este PDF passou para «destino»
+        except OSError as ex:
+            print(f"Não aprovado, ou aprovado só em parte: {nome}. Motivo: {ex}")
+            falhou = True
+            protegidas += [f for f in (propria, destino) if f]
+            for f in filter(None, anteriores):
+                print(f"  A versão anterior de {destino.name} ({outro or nome}) ficou guardada em {f}")
             continue
-        destino, existente = comparar.onde_guardar(a.aprovadas, pdf, base, aprovacoes, a.substituir, guardados)
-        outro = existente and comparar.outro_ficheiro(existente, a.aprovadas, pdf)
-        chave = comparar.origem(a.aprovadas, pdf)
-        anterior = aprovacoes.get(chave)
-        comparar.aprovar(doc, destino, a.por, a.aprovadas)
-        guardados.append(destino)
-        if anterior and not comparar.mesmo(anterior, destino):
-            anterior.unlink()  # a aprovação antiga deste mesmo PDF, que passou para «destino»
         aprovacoes = {o: f for o, f in aprovacoes.items() if o != chave and not comparar.mesmo(f, destino)} | {chave: destino}
-        print(f"Estrutura guardada: {pdf.name}")
+        print(f"Estrutura guardada: {nome}")
         if existente and destino == existente:
             print(f"  Substituiu a aprovação com o mesmo nome ({outro}).")
         elif existente:
             print(f"  Já havia uma aprovação com o mesmo nome ({outro}). Ficaram as duas; esta está em {destino.name}. "
                   "Se for uma nova versão do mesmo documento, repetir com --substituir.")
-    return 0
+        for f in filter(None, anteriores):
+            print(f"  A versão anterior ficou guardada em {f}")
+    return 1 if falhou else 0
 
 
 def janela(a):
