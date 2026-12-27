@@ -3,7 +3,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-FALHA, REVER = "Falha", "Rever"
+FALHA, REVER, INCOMPLETO = "Falha", "Rever", "Incompleto"
 
 
 @dataclass

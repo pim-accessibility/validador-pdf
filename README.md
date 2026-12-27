@@ -47,11 +47,26 @@ python -m validador aprovar local/pdf --por "Nome de quem reviu"
 
 - `--norma ua2`: valida PDF/UA-2 no veraPDF. As regras próprias não mudam.
 - `--docker`: corre o veraPDF com Docker.
-- `--falhar`: termina com erro se houver falhas, para usar em automatização.
+- `--falhar`: para usar em automatização. Termina com o código 1 se houver falhas, ou 3 se alguma verificação não tiver sido feita. Com `--sem-verapdf`, a falta do veraPDF não conta como erro.
+
+### Resultados
+
+| Resultado | Significado |
+| --- | --- |
+| Falha | Há pelo menos um problema a corrigir |
+| Incompleto | Não se encontraram falhas, mas faltou uma verificação, por exemplo o veraPDF |
+| Rever | Há pontos que uma pessoa tem de confirmar |
+| Sem falhas automáticas | O veraPDF e as regras próprias foram executados e não encontraram problemas |
 
 ### Aprovar uma estrutura
 
-Só depois de ouvir o documento com o NVDA e confirmar a ordem. A partir daí, cada validação compara o PDF com o mesmo nome. Usar sempre os mesmos dados fictícios; os algarismos são ignorados na comparação.
+Só depois de ouvir o documento com o NVDA e confirmar a ordem. A partir daí, cada validação compara esse PDF com a aprovação, seja qual for a pasta indicada. Um PDF que ainda não foi aprovado é comparado com a aprovação que tiver o mesmo nome e a mesma posição dentro da pasta indicada; o relatório avisa que é de outro ficheiro, ou de origem desconhecida se for da versão 0.1.0.
+
+Aprovar um PDF nunca apaga a aprovação de outro com o mesmo nome: ficam as duas. Para a trocar, por exemplo por uma nova versão guardada noutra pasta, usar `--substituir`.
+
+As aprovações feitas com a versão 0.1.0 não guardavam o texto ao lado de ligações e de outros elementos. Esses documentos aparecem como diferentes até serem revistos e aprovados de novo.
+
+A comparação ignora mudanças nas etiquetas que só agrupam conteúdo, como `Div`, `Sect` ou `THead`. Usar sempre os mesmos dados fictícios; os algarismos são ignorados na comparação.
 
 ## No GitHub
 
