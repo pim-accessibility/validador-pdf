@@ -77,13 +77,13 @@ jobs:
           VALIDADOR_REF: ${{ github.sha }}
           CASA: 'C:\Users\João Ação'
         run: |
-          New-Item -ItemType Directory $env:CASA | Out-Null
+          New-Item -ItemType Directory "$env:CASA\Desktop" | Out-Null
           $env:USERPROFILE = $env:CASA
           powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:VALIDADOR_REF/obter-windows.ps1 | iex"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cd "$env:CASA\validador-pdf"
           if (-not (Test-Path ferramentas\python)) { throw 'Não usou o Python próprio' }
-          if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Validar PDF.lnk")) { throw 'Falta o atalho' }
+          if (-not (Test-Path "$env:CASA\Desktop\Validar PDF.lnk")) { throw 'Falta o atalho' }
           cmd /c "validar.bat exemplos\pdf"
           .venv\Scripts\python.exe testes\confirmar_verapdf.py relatorios
           exit $LASTEXITCODE
