@@ -1,6 +1,7 @@
 """Linha de comandos: python -m validador validar|aprovar"""
 import argparse
 import json
+import os
 import signal
 import sys
 from dataclasses import asdict
@@ -12,8 +13,18 @@ from . import __version__, comparar, isolar, pac, regras, relatorio, verapdf
 DESFAZER = "Deixar só a que vale na pasta das aprovações e mover as outras para fora."
 
 
-def pdfs_de(entrada):
-    entrada = Path(entrada)
+def pdfs_de(entradas):
+    """PDF a validar e a pasta a que os nomes se referem. Com várias entradas, é a pasta comum a todas."""
+    if len(entradas) > 1:
+        partes = [pdfs_de([e]) for e in entradas]
+        lista = sorted({os.path.abspath(p): p for l, _ in partes for p in l}.items())
+        if not lista:
+            return [], Path(".")
+        try:
+            return [Path(p) for p, _ in lista], Path(os.path.commonpath([os.path.dirname(p) for p, _ in lista]))
+        except ValueError:
+            raise SystemExit("Os PDF estão em discos diferentes: validar um disco de cada vez.") from None
+    entrada = Path(entradas[0])
     if entrada.is_file():
         return [entrada], entrada.parent
     return sorted(p for p in entrada.rglob("*") if p.suffix.lower() == ".pdf"), entrada
@@ -27,7 +38,7 @@ def validar(a):
 def _validar(a, leitor):
     lista, base = pdfs_de(a.entrada)
     if not lista:
-        print(f"Não há PDF em {a.entrada}.")
+        print(f"Não há PDF em {', '.join(a.entrada)}.")
         return 2
     perfil = relatorio.carregar_perfil(a.perfil)
     agora = datetime.now()
@@ -161,7 +172,7 @@ def aprovar(a):
 def _aprovar(a, leitor):
     lista, base = pdfs_de(a.entrada)
     if not lista:
-        print(f"Não há PDF em {a.entrada}.")
+        print(f"Não há PDF em {', '.join(a.entrada)}.")
         return 2
     chaves = {pdf: comparar.deste(a.aprovadas, pdf) for pdf in lista}
     aprovacoes, ilegiveis, duplicadas = comparar.indice(a.aprovadas)
@@ -247,7 +258,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(prog="validador", description="Testes automáticos de acessibilidade de PDF.")
     sub = ap.add_subparsers(dest="acao", required=True)
     v = sub.add_parser("validar", help="analisa PDF e gera o relatório")
-    v.add_argument("entrada", help="ficheiro PDF ou pasta")
+    v.add_argument("entrada", nargs="+", help="ficheiros PDF ou pastas")
     v.add_argument("--perfil", default="generico", choices=sorted(p.stem for p in relatorio.PERFIS.glob("*.json")))
     v.add_argument("--idioma", default="pt-PT", help="idioma esperado (predefinição: pt-PT)")
     v.add_argument("--norma", default="ua1", choices=["ua1", "ua2"])
@@ -265,7 +276,7 @@ def main(argv=None):
     j = sub.add_parser("janela-verapdf", help="abre a janela do veraPDF")
     j.set_defaults(f=janela)
     p = sub.add_parser("aprovar", help="guarda a estrutura revista por uma pessoa")
-    p.add_argument("entrada")
+    p.add_argument("entrada", nargs="+", help="ficheiros PDF ou pastas")
     p.add_argument("--por", required=True, help="nome de quem reviu")
     p.add_argument("--aprovadas", default="estruturas-aprovadas")
     p.add_argument("--substituir", action="store_true", help="substitui a aprovação de outro ficheiro com o mesmo nome")

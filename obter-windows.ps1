@@ -53,17 +53,9 @@ try {
     & cmd /c "`"$destino\instalar.bat`""
     if ($LASTEXITCODE) { throw 'A instalacao nao terminou. A mensagem esta acima.' }
 
-    $onde = 'o ficheiro validar.bat, nessa pasta.'
-    try {
-        $atalho = (New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Validar PDF.lnk'))
-        $atalho.TargetPath = Join-Path $destino 'validar.bat'
-        $atalho.WorkingDirectory = $destino
-        $atalho.Save()
-        $onde = 'o atalho "Validar PDF", no ambiente de trabalho.'
-    } catch { Write-Host 'Nao foi possivel criar o atalho no ambiente de trabalho.' }
     Write-Host ''
     Write-Host "TUDO INSTALADO em $destino"
-    Write-Host "Arrasta um PDF ou uma pasta para $onde"
+    Write-Host 'Arrasta um PDF ou uma pasta para o atalho "Validar PDF", no ambiente de trabalho, ou para o ficheiro validar.bat.'
 } finally {
     [Console]::OutputEncoding = $consola
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue

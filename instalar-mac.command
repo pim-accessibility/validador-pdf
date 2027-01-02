@@ -23,5 +23,6 @@ if [ -z "$PY" ]; then
 fi
 "$PY" -m venv .venv && .venv/bin/python -m pip install --disable-pip-version-check -q -r requirements.txt && .venv/bin/python instalar_ferramentas.py || exit 1
 mkdir -p local/pdf
+.venv/bin/python atalho.py
 echo
 echo "Instalado. Coloca os PDF em $(pwd)/local/pdf e abre validar-mac.command"

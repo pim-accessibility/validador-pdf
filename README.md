@@ -22,7 +22,7 @@ O instalador põe o Java e o veraPDF na pasta `ferramentas`, dentro desta. Não 
 | | Windows | Mac |
 | --- | --- | --- |
 | Instalar | `instalar.bat` | `instalar-mac.command` |
-| Validar PDF | `validar.bat` ou `validar-quadient.bat` | `validar-mac.command` |
+| Validar PDF | Atalho **Validar PDF** no ambiente de trabalho, `validar.bat` ou `validar-quadient.bat` | Atalho **Validar PDF** no ambiente de trabalho, ou `validar-mac.command` |
 | Abrir a janela do veraPDF | `abrir-verapdf.bat` | `abrir-verapdf-mac.command` |
 | PAC | Instalado pelo `instalar.bat`, depois de aceitar a licença | Não existe para Mac |
 
@@ -40,8 +40,8 @@ powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/pim
 
 ## Usar
 
-1. Colocar os PDF em `local/pdf`.
-2. Abrir o ficheiro de validar. No Windows, também se pode arrastar uma pasta para cima dele.
+1. Largar um ou mais PDF, ou uma pasta, em cima do atalho **Validar PDF**, no ambiente de trabalho. No Mac, também se pode abrir o atalho e escolher.
+2. Sem atalho: colocar os PDF em `local/pdf` e abrir o ficheiro de validar.
 3. O relatório abre no browser e fica guardado em `relatorios`.
 
 ## Linha de comandos
@@ -92,6 +92,8 @@ O PAC só existe para Windows, é gratuito e tem licença própria. Há duas for
 Cada relatório é associado ao PDF pelo nome, e confirmado pelas páginas, pelo tamanho, pelo título e pelo idioma. Não mudar o nome que o PAC propõe para o relatório. Dois PDF feitos a partir do mesmo modelo podem coincidir em tudo isto: dar a cada PDF um nome único. Se faltar, se não condisser, se for mais antigo do que o PDF ou se houver nomes repetidos, não é usado e o documento fica «Incompleto». As falhas do PAC contam como falhas; os avisos aparecem no detalhe e têm de ser vistos no PAC. Os separadores PDF/UA, Quality e AI ficam sempre para a revisão manual.
 
 ## No GitHub
+
+Depois de cada alteração no `main` passar em todos os testes, a [auditoria de sites](https://github.com/pim-accessibility/auditoria-wcag) passa a usá-la sozinha, a partir da auditoria seguinte. Um dos testes confirma que ela entende os resultados desta versão.
 
 A cada alteração, o GitHub corre o veraPDF e os testes. Os PDF colocados em `para-testar` também são analisados: o relatório fica em **Actions**, na execução, em **Artifacts**.
 

@@ -11,8 +11,10 @@ from unittest import mock
 import pikepdf
 from pikepdf import Array, Dictionary, Name
 
+import atalho
 from testes.test_fiabilidade import BOM, Base, pdf_com_ligacao, verapdf_falso
 from validador import isolar, pac, verapdf
+from validador.__main__ import pdfs_de
 from validador.estrutura import ler
 from validador.regras import avaliar
 
@@ -182,6 +184,32 @@ class PrazosNoRelatorio(Base):
             codigo, consola, d, _ = self.validar()
         self.assertEqual((codigo, d["a.pdf"]["resultado"]), (3, "Incompleto"))
         self.assertIn("nível 1 não executado", consola)
+
+
+class VariasEntradas(Base):
+    def test_ficheiros_e_pastas_sem_repetir(self):
+        for n in ("a/x.pdf", "b/x.pdf", "b/y.pdf"):
+            (self.entrada / n).parent.mkdir(exist_ok=True)
+            shutil.copy(BOM, self.entrada / n)
+        lista, base = pdfs_de([str(self.entrada / "a/x.pdf"), str(self.entrada / "b"), str(self.entrada / "b/y.pdf")])
+        self.assertEqual([p.relative_to(base).as_posix() for p in lista], ["a/x.pdf", "b/x.pdf", "b/y.pdf"])
+        self.assertEqual(pdfs_de([str(self.entrada / "a/x.pdf")])[1], self.entrada / "a")
+        self.assertEqual(pdfs_de([str(self.entrada / "b/x.pdf"), str(self.entrada / "b/y.pdf")])[1], self.entrada / "b")
+        self.assertEqual(pdfs_de([str(self.t / "nada"), str(self.t / "nada2")])[0], [])
+
+
+@unittest.skipUnless(sys.platform == "darwin", "Atalho do Mac")
+class Atalho(Base):
+    def test_cria_atualiza_e_nao_substitui_outro_programa(self):
+        app = atalho.mac(self.t, Path('/pasta "com aspas"'))
+        self.assertIn('pasta \\"com aspas\\"', subprocess.run(["osadecompile", app], capture_output=True, text=True).stdout)
+        atalho.mac(self.t)
+        subprocess.run(["codesign", "--verify", "--deep", app], check=True)
+        shutil.rmtree(app)
+        (app / "Contents").mkdir(parents=True)
+        with self.assertRaises(RuntimeError):
+            atalho.mac(self.t)
+        self.assertTrue(app.exists())
 
 
 class Mudancas(Base):
