@@ -41,6 +41,21 @@ jobs:
           name: relatorios
           path: saida
           if-no-files-found: ignore
+  # A auditoria de sites usa sozinha a última versão do main em que todo este ficheiro passou
+  sites:
+    name: Compatível com a auditoria de sites
+    needs: relatorio
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: pim-accessibility/auditoria-wcag
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: relatorios
+          path: saida
+      - run: node scripts/github/provar-validador.js "$(find saida/exemplos -name resultados.json | head -1)"
   windows:
     name: Instalação no Windows
     runs-on: windows-latest
@@ -102,6 +117,13 @@ jobs:
       - run: ./instalar-mac.command
       - run: ./validar-mac.command exemplos/pdf
       - run: .venv/bin/python testes/confirmar_verapdf.py relatorios
+      - name: Largar PDF no atalho do ambiente de trabalho
+        run: |
+          mkdir "$RUNNER_TEMP/d'água & ção"; cp exemplos/pdf/bom/*.pdf exemplos/pdf/mau/sem-etiquetas.pdf "$RUNNER_TEMP/d'água & ção"
+          antes=$(ls relatorios | wc -l)
+          open -W --env CI=1 -a "$HOME/Desktop/Validar PDF.app" "$RUNNER_TEMP/d'água & ção"/*.pdf
+          test "$(ls relatorios | wc -l)" -gt "$antes"
+          python3 -c "import json,glob; d=json.load(open(sorted(glob.glob('relatorios/*/resultados.json'))[-1])); print([(x['nome'],x['verapdf']) for x in d['documentos']]); assert len(d['documentos'])==2"
       - run: .venv/bin/python -m unittest discover -s testes -t .
       - name: Linha única do README, sem usar o Python do computador
         run: |

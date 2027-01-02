@@ -15,6 +15,7 @@ rem Se o Python mudou de versão, as bibliotecas antigas não abrem: recomeça o
 :ferramentas
 .venv\Scripts\python.exe instalar_ferramentas.py || ((if not defined CI pause) & exit /b 1)
 if not exist local\pdf mkdir local\pdf
+.venv\Scripts\python.exe atalho.py
 if defined CI goto fim
 if exist "%LOCALAPPDATA%\PAC\PAC.exe" (echo PAC: já instalado. & goto fim)
 echo.
