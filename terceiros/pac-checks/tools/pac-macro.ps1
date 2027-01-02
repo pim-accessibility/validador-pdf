@@ -18,7 +18,9 @@ param(
     [Parameter(Mandatory)] [string]$InputDir,
     [string[]]$Files,
     [Parameter(Mandatory)] [string]$OutDir,
-    [int]$CheckTimeoutSec = 900
+    [int]$CheckTimeoutSec = 900,
+    # validador-pdf: on someone's own computer, never close their other programs
+    [switch]$Pessoal
 )
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
@@ -75,6 +77,7 @@ function Log([string]$m) {
 }
 
 function Shot([string]$name) {
+    if ($Pessoal) { return }  # the screen may show private windows
     $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
     $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
     $g = [System.Drawing.Graphics]::FromImage($bmp)
@@ -204,7 +207,8 @@ function Hide-Consoles {
 function Start-Pac {
     Hide-Consoles
     $p = Start-Process -FilePath $PacExe -PassThru
-    $main = Wait-Until { Find-Window $p.Id 'PAC*' } 180 'the PAC window'
+    try { $main = Wait-Until { Find-Window $p.Id 'PAC*' } 180 'the PAC window' }
+    catch { if ($Pessoal) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue }; throw }
     Start-Sleep -Seconds 3
     $script:MainHwnd = [IntPtr]$main.Current.NativeWindowHandle
     [PacMouse]::Front($script:MainHwnd)
@@ -213,6 +217,7 @@ function Start-Pac {
 }
 
 function Close-Strays {
+    if ($Pessoal) { return }
     # After saving, PAC asks Windows to open the report; close whatever answers.
     foreach ($n in 'OpenWith', 'msedge', 'AcroRd32', 'Acrobat') {
         Get-Process -Name $n -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
@@ -337,7 +342,7 @@ foreach ($pdf in $pdfs) {
         Log "  FAILED: $($_.Exception.Message)"
         Record (Split-Path $pdf -Leaf) 'failed' ((Get-Date) - $t0).TotalSeconds ($pacErrors - $before) $_.Exception.Message
         Shot ('failed-{0:D2}' -f $i)
-        try { Dump-To $pac.Proc.Id ('failed-{0:D2}-tree' -f $i) } catch {}
+        if (-not $Pessoal) { try { Dump-To $pac.Proc.Id ('failed-{0:D2}-tree' -f $i) } catch {} }
         # start clean for the next file
         Close-Strays
         Stop-Process -Id $pac.Proc.Id -Force -ErrorAction SilentlyContinue
@@ -346,4 +351,8 @@ foreach ($pdf in $pdfs) {
     }
 }
 Log "done: $($pdfs.Count - $failed) of $($pdfs.Count) reports saved, $failed failed, $pacErrors PAC check error(s)"
+if ($Pessoal) {
+    Stop-Process -Id $pac.Proc.Id -Force -ErrorAction SilentlyContinue
+    $pac.Proc.WaitForExit(10000) | Out-Null
+}
 exit $failed

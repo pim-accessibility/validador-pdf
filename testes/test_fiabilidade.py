@@ -41,6 +41,12 @@ def pdf_com_ligacao(destino, antes, ligacao="Pagar agora", depois="ou no banco."
     pdf.save(destino)
 
 
+@contextlib.contextmanager
+def verapdf_a_correr(run):
+    with mock.patch.object(verapdf, "procurar", lambda: "verapdf"), mock.patch("validador.isolar.executar", run):
+        yield
+
+
 def verapdf_falso(estados):
     """Substitui o processo do veraPDF. estados: nome do ficheiro -> «cumpre», «erro», «vazio» ou «omitido»."""
     corpo = {
@@ -50,12 +56,12 @@ def verapdf_falso(estados):
         "interrompido": '<validationReport jobEndStatus="cancelled" isCompliant="true"><details/></validationReport>',
     }
 
-    def run(cmd, **_):
+    def run(cmd, *_):
         jobs = "".join(f"<job><item><name>{c}</name></item>{corpo[estados[Path(c).name]]}</job>"
                        for c in cmd if c.endswith(".pdf") and estados[Path(c).name] != "omitido")
         xml = f'<report><buildInformation><releaseDetails version="1"/></buildInformation><jobs>{jobs}</jobs></report>'
         return subprocess.CompletedProcess(cmd, 0, xml.encode(), b"")
-    return mock.patch.multiple(verapdf, procurar=lambda: "verapdf", subprocess=mock.Mock(run=run))
+    return verapdf_a_correr(run)
 
 
 class Base(unittest.TestCase):
@@ -66,6 +72,10 @@ class Base(unittest.TestCase):
         self.entrada = self.t / "pdf"
         self.entrada.mkdir()
         self.aprovadas = self.t / "aprovadas"
+        # Sem abrir um processo por teste. A leitura isolada tem testes próprios em test_melhorias.py.
+        p = mock.patch("validador.isolar.Leitor.ler", lambda _, pdf: ler(pdf))
+        p.start()
+        self.addCleanup(p.stop)
 
     def correr(self, *args):
         """Devolve (código, texto da consola)."""
@@ -125,13 +135,13 @@ class Incompleto(Base):
 
     def test_verapdf_com_erro(self):
         def falha(ex):
-            def run(cmd, **_):
+            def run(cmd, *_):
                 if ex:
                     raise ex
                 return subprocess.CompletedProcess(cmd, 1, b"isto nao e xml", b"erro do Java")
             return run
         for ex in (None, OSError("x"), ValueError("x")):
-            with self.subTest(ex), mock.patch.multiple(verapdf, procurar=lambda: "verapdf", subprocess=mock.Mock(run=falha(ex))):
+            with self.subTest(ex), verapdf_a_correr(falha(ex)):
                 codigo, consola, d, _ = self.validar()
                 self.assertEqual((codigo, d["a.pdf"]["resultado"]), (3, "Incompleto"))
                 self.assertIn("AVISO", consola)
@@ -516,7 +526,7 @@ class NadaSePerde(Base):
                 shutil.copy(f, novo)
                 novo.replace(f)
             return doc
-        with mock.patch("validador.__main__.ler", ler_e_recriar):
+        with mock.patch("validador.isolar.Leitor.ler", lambda _, pdf: ler_e_recriar(pdf)):
             self.assertEqual(self.estrutura(self.entrada / "x"), {"a.pdf": "Igual", "b.pdf": "Igual"})
             codigo, consola = self.aprovar(self.entrada / "x")
         self.assertEqual((codigo, set(self.ativas())), (0, ativas))

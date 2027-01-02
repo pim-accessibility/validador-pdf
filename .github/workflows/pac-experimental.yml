@@ -82,6 +82,28 @@ jobs:
           $valido = $LASTEXITCODE
           python "$env:PAC/tools/pac_reports.py" summarize saida/relatorios-pac saida/resumo-pac.csv --status saida/relatorios-pac/status.csv --md $env:GITHUB_STEP_SUMMARY
           if ($macro -or $valido) { exit 1 }
+      - name: Juntar os relatórios exportados ao relatório do validador (--pac)
+        if: inputs.modo == 'testar'
+        shell: pwsh
+        run: |
+          pip install -q -r requirements.txt
+          python testes/pdf_grande.py pac-entrada/documento-grande.pdf
+          & "$env:PAC/tools/pac-macro.ps1" -Mode check -InputDir pac-entrada -Files documento-grande.pdf -OutDir saida/grande
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item saida/grande/*.pdf saida/relatorios-pac
+          python -m validador validar pac-entrada --sem-verapdf --pac saida/relatorios-pac --relatorios saida/juntos
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python testes/confirmar_pac.py saida/juntos
+          exit $LASTEXITCODE
+      - name: PAC controlado pelo validador, como no computador de uma pessoa
+        if: inputs.modo == 'testar'
+        shell: pwsh
+        run: |
+          Get-Process PAC -ErrorAction SilentlyContinue | Stop-Process -Force
+          python -m validador validar $env:PASTA --sem-verapdf --correr-pac --relatorios saida/validador
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python testes/confirmar_pac.py saida/validador
+          exit $LASTEXITCODE
       - name: Deixar a nota sobre a revisão manual
         if: always()
         shell: pwsh

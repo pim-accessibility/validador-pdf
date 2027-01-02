@@ -21,6 +21,15 @@ jobs:
           docker pull -q verapdf/cli
           python -m validador validar exemplos/pdf --docker --aprovadas exemplos/estruturas-aprovadas --relatorios saida/exemplos
           python testes/confirmar_verapdf.py saida/exemplos
+      - name: Docker parado quando o prazo acaba ou o programa é terminado
+        run: |
+          python -m validador validar exemplos/pdf/mau --docker --limite 1 --relatorios saida/prazo
+          sleep 2; docker ps; test -z "$(docker ps -q)"
+          python -m validador validar exemplos/pdf/mau --docker --relatorios saida/terminado & P=$!
+          for i in $(seq 100); do [ -n "$(docker ps -q)" ] && break; sleep 0.1; done
+          test -n "$(docker ps -q)"
+          kill -TERM $P; wait $P || echo "código $?"
+          sleep 2; test -z "$(docker ps -q)"
       - name: PDF da pasta para-testar
         run: |
           if find para-testar -iname '*.pdf' | grep -q .; then
@@ -48,6 +57,36 @@ jobs:
         shell: cmd
       - run: .venv\Scripts\python.exe -m unittest discover -s testes -t .
         shell: cmd
+      - name: Recusar o PAC não é um erro
+        shell: cmd
+        timeout-minutes: 5
+        run: |
+          set CI=
+          echo N| call instalar.bat
+          if errorlevel 1 exit /b 1
+      - name: Prazo esgotado não deixa o Java a correr
+        shell: powershell
+        run: |
+          .venv\Scripts\python.exe -m validador validar exemplos\pdf\mau --limite 1 --relatorios prazo
+          Start-Sleep 2
+          if (Get-Process java -ErrorAction SilentlyContinue) { throw 'Ficou um Java a correr' }
+      - name: Linha única do README, sem o Python do computador e com acentos e espaço na pasta do utilizador
+        shell: powershell
+        env:
+          FORCAR_PYTHON: "1"
+          VALIDADOR_REF: ${{ github.sha }}
+          CASA: 'C:\Users\João Ação'
+        run: |
+          New-Item -ItemType Directory $env:CASA | Out-Null
+          $env:USERPROFILE = $env:CASA
+          powershell -ExecutionPolicy Bypass -c "irm https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/$env:VALIDADOR_REF/obter-windows.ps1 | iex"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cd "$env:CASA\validador-pdf"
+          if (-not (Test-Path ferramentas\python)) { throw 'Não usou o Python próprio' }
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Desktop'))\Validar PDF.lnk")) { throw 'Falta o atalho' }
+          cmd /c "validar.bat exemplos\pdf"
+          .venv\Scripts\python.exe testes\confirmar_verapdf.py relatorios
+          exit $LASTEXITCODE
   mac:
     name: Instalação no Mac (${{ matrix.maquina }})
     strategy:

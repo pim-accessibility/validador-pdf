@@ -18,7 +18,10 @@ import certifi
 from validador import verapdf
 
 PASTA = verapdf.FERRAMENTAS
-VERAPDF = "https://software.verapdf.org/releases/verapdf-installer.zip"
+# Versão fixa. A impressão digital foi calculada depois de confirmar a assinatura PGP publicada pelo veraPDF
+# (chave 13DD 102B 4DD6 9354 D12D E5A8 3184 8632 78B1 7FE7). Ao mudar de versão, confirmar outra vez.
+VERAPDF = "https://software.verapdf.org/releases/1.30/verapdf-greenfield-1.30.4-installer.zip"
+VERAPDF_SHA256 = "04415ef3f149526a3048b9889723e81320ddf013bd891bcc7f0f297f3eadcc23"
 ADOPTIUM = "https://api.adoptium.net/v3/assets/latest/21/hotspot?image_type=jre&vendor=eclipse&os={}&architecture={}"
 AUTO = """<?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <AutomatedInstallation langpack="eng">
@@ -70,6 +73,8 @@ def instalar_verapdf(tmp):
         return print("veraPDF: já instalado.")
     print("veraPDF: a transferir…")
     descarregar(VERAPDF, tmp / "v.zip")
+    if hashlib.sha256((tmp / "v.zip").read_bytes()).hexdigest() != VERAPDF_SHA256:
+        raise RuntimeError("O ficheiro do veraPDF não corresponde ao original.")
     with zipfile.ZipFile(tmp / "v.zip") as z:
         z.extractall(tmp / "v")
     jar = next((tmp / "v").rglob("verapdf-izpack-installer-*.jar"))

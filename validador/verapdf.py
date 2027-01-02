@@ -2,9 +2,11 @@
 import os
 import shutil
 import subprocess
+import uuid
 import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 
+from . import isolar
 from .regras import FALHA, Problema
 
 # Tema por cláusula da PDF/UA-1. A mensagem original fica sempre no relatório.
@@ -109,17 +111,51 @@ def ler_relatorio(xml, norma="ua1"):
                    if raiz.find("buildInformation/releaseDetails") is not None else "")
 
 
-def correr(pdfs, base, norma="ua1", comando=None):
-    """Devolve ({pdf: (conforme, problemas)}, versão, xml) ou lança RuntimeError."""
+def correr(pdfs, base, norma="ua1", comando=None, limite=isolar.LIMITE):
+    """Devolve ({pdf: (conforme, problemas)}, versão, [xml]) ou lança RuntimeError.
+
+    Primeiro todos juntos, que é mais rápido. Se não acabarem a tempo, um a um: só fica por analisar o que bloqueia."""
+    try:
+        res, versao, xml = _correr(pdfs, base, norma, comando, limite + 5 * len(pdfs))
+        return res, versao, [xml]
+    except subprocess.TimeoutExpired:
+        pass
+    res, versao, xmls, erros = {}, "", [], []
+    for p in pdfs:
+        try:
+            r, v, xml = _correr([p], base, norma, comando, limite)
+            res.update(r)
+            versao = v or versao
+            xmls.append(xml)
+        except subprocess.TimeoutExpired:
+            res[p] = (None, [])
+        except RuntimeError as ex:
+            res[p] = (None, [])
+            erros.append(ex)
+    if not xmls:
+        raise RuntimeError(str(erros[0]) if erros else f"nenhum documento foi analisado em {limite} segundos")
+    return res, versao, xmls
+
+
+def _correr(pdfs, base, norma, comando, limite):
     base = Path(base).resolve()
     docker = comando == "docker"
+    nome = f"validador-{uuid.uuid4().hex}"
     if docker:
-        cmd = ["docker", "run", "--rm", "-v", f"{base}:/data", "verapdf/cli"]
+        cmd = ["docker", "run", "--rm", "--name", nome, "--network", "none", "-v", f"{base}:/data:ro", "verapdf/cli"]
         nomes = {str(PurePosixPath("/data") / p.resolve().relative_to(base).as_posix()): p for p in pdfs}
     else:
         cmd = [comando]
         nomes = {str(p.resolve()): p for p in pdfs}
-    r = subprocess.run(cmd + ["-f", norma, "--format", "xml"] + list(nomes), capture_output=True, env=ambiente())
+    try:
+        r = isolar.executar(cmd + ["-f", norma, "--format", "xml"] + list(nomes), limite, ambiente())
+    except BaseException:  # prazo, Ctrl+C ou pedido para terminar
+        if docker:  # parar o cliente não para o contentor
+            try:
+                subprocess.run(["docker", "kill", nome], capture_output=True, timeout=30)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        raise
     try:
         lido, versao = ler_relatorio(r.stdout, norma)
     except ET.ParseError:

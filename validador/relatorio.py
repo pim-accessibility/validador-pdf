@@ -3,6 +3,7 @@ import json
 from html import escape as e
 from pathlib import Path
 
+from . import pac
 from .estrutura import linhas
 from .regras import FALHA, INCOMPLETO, REVER
 
@@ -47,6 +48,8 @@ def carregar_perfil(nome):
 
 def recomendacao(perfil, regra):
     r = perfil["recomendacoes"]
+    if regra.startswith("pac-"):
+        return r["pac"]
     chave = regra.split("-")[1] if regra.startswith("verapdf-") else regra
     if regra.startswith("verapdf-tipos-letra"):
         chave = "tipos-letra"
@@ -75,6 +78,16 @@ def agrupar(docs):
     return sorted(g.items(), key=lambda kv: (kv[0][0] != FALHA, -len({n for n, _ in kv[1]}), kv[0][1]))
 
 
+def pac_celula(d):
+    return f'<td>{e(pac.resumo(d["pac"]) if d["pac"] else "Não verificado")}</td>'
+
+
+def pac_detalhe(r):
+    l = [f"<li>{c} {e(pac.PONTOS[c][0])}: {plural(f, 'falha', 'falhas')}, {plural(a, 'aviso', 'avisos')}</li>" for c, (_, a, f) in r["pontos"].items() if a or f]
+    return (f"<p><strong>PAC {e(r['versao'])}, separador WCAG:</strong> {e(pac.resumo(r))}. O PAC escreve: «{e(r['resultado'])}» Os avisos têm de ser vistos no PAC. "
+            f"Os separadores PDF/UA, Quality e AI não estão incluídos.</p>" + (f"<ul>{''.join(l)}</ul>" if l else ""))
+
+
 def gerar(docs, perfil, info):
     grupos = agrupar(docs)
     nf = sum(k[0] == FALHA for k, _ in grupos)
@@ -98,12 +111,12 @@ Cada problema conta uma vez, mesmo que apareça em vários documentos.</p>
         o.append(f'<p class="aviso"><strong>Aviso:</strong> {e(x)}</p>')
     o.append('<div class="rolar" tabindex="0" role="region" aria-label="Resultado por documento"><table><caption>Resultado por documento</caption><thead><tr>'
              '<th scope="col">Documento</th><th scope="col">Resultado</th><th scope="col">Falhas</th><th scope="col">A rever</th>'
-             '<th scope="col">veraPDF</th><th scope="col">Estrutura aprovada</th></tr></thead><tbody>')
+             '<th scope="col">veraPDF</th>' + ('<th scope="col">PAC (WCAG)</th>' if info["pac"] else "") + '<th scope="col">Estrutura aprovada</th></tr></thead><tbody>')
     for i, d in enumerate(docs):
         f = len({p.regra for p in d["problemas"] if p.estado == FALHA})
         r = len({p.regra for p in d["problemas"] if p.estado == REVER})
         o.append(f'<tr><th scope="row"><a href="#doc{i}">{e(d["nome"])}</a></th><td>{resultado(d["problemas"], d["faltas"])}</td>'
-                 f'<td>{f}</td><td>{r}</td><td>{e(d["verapdf"])}</td><td>{e(d["estrutura"])}</td></tr>')
+                 f'<td>{f}</td><td>{r}</td><td>{e(d["verapdf"])}</td>{pac_celula(d) if info["pac"] else ""}<td>{e(d["estrutura"])}</td></tr>')
     o.append("</tbody></table></div>")
 
     o.append(f'<h2>Problemas e correções</h2><p>{e(perfil["onde_corrigir"])}</p>')
@@ -140,6 +153,8 @@ Cada problema conta uma vez, mesmo que apareça em vários documentos.</p>
         o.append(f'<h3 id="doc{i}">{e(d["nome"])}</h3>')
         if d["faltas"]:
             o.append(f'<p><strong>Verificações por fazer:</strong> {e(" ".join(d["faltas"]))}</p>')
+        if d["pac"]:
+            o.append(pac_detalhe(d["pac"]))
         if x is None:
             o.append(f'<p>Não foi possível abrir este ficheiro: {e(d["erro"])}</p>')
             continue

@@ -4,10 +4,43 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 import pdfplumber
+import pdfplumber.page
 import pikepdf
+from pdfminer.pdftypes import resolve1
 
 NS_UA = "{http://www.aiim.org/pdfua/ns/id/}part"
 NS_TITULO = "{http://purl.org/dc/elements/1.1/}title"
+
+
+class _Marcas(pdfplumber.page.PDFPageAggregatorWithMarkedContent):
+    """O pdfplumber só guarda a última marca: depois de uma marca interior fechar, o texto seguinte perdia a etiqueta.
+    Aqui as marcas encaixam-se, e uma marca sem número (Span, por exemplo) continua a pertencer à de fora."""
+
+    def begin_tag(self, tag, props=None):
+        pilha = self.__dict__.setdefault("pilha", [])
+        pilha.append((self.cur_tag, self.cur_mcid))
+        fora_tag, fora_mcid = pilha[-1]
+        super().begin_tag(tag, props)
+        if self.cur_mcid is None and (fora_mcid is not None or fora_tag == "Artifact"):
+            # Um artefacto dentro de texto etiquetado continua a ser artefacto.
+            self.cur_mcid = None if self.cur_tag == "Artifact" else fora_mcid
+            self.cur_tag = "Artifact" if "Artifact" in (self.cur_tag, fora_tag) else self.cur_tag
+
+    def end_tag(self):
+        pilha = self.__dict__.setdefault("pilha", [])
+        self.cur_tag, self.cur_mcid = pilha.pop() if pilha else (None, None)
+
+    # Um objeto reutilizado (Form XObject) mal fechado não pode mudar as marcas do resto da página.
+    def begin_figure(self, *args):
+        self.__dict__.setdefault("fora", []).append((list(self.__dict__.get("pilha", [])), self.cur_tag, self.cur_mcid))
+        super().begin_figure(*args)
+
+    def end_figure(self, *args):
+        super().end_figure(*args)
+        self.pilha, self.cur_tag, self.cur_mcid = self.fora.pop()
+
+
+pdfplumber.page.PDFPageAggregatorWithMarkedContent = _Marcas
 
 
 @dataclass
@@ -47,6 +80,7 @@ class Documento:
     bloqueia_apoio: bool = False
     tem_texto: bool = False
     tem_imagens: bool = False
+    vazias: list = field(default_factory=list)          # páginas sem nada
     raizes: list = field(default_factory=list)
     artefactos: dict = field(default_factory=dict)      # página -> texto ignorado
     sem_etiqueta: dict = field(default_factory=dict)    # página -> texto por etiquetar
@@ -74,9 +108,12 @@ def _texto_paginas(caminho):
     """Texto por (página, mcid), texto em artefactos e texto sem etiqueta."""
     marcado, artefactos, soltos = defaultdict(list), defaultdict(list), defaultdict(list)
     texto = imagens = False
+    vazias = []
     with pdfplumber.open(caminho) as pdf:
         for p in pdf.pages:
             imagens = imagens or bool(p.images)
+            if not any(p.objects.values()) and not resolve1(p.page_obj.annots):
+                vazias.append(p.page_number)
             anterior = None
             for c in p.chars:
                 texto = True
@@ -96,12 +133,12 @@ def _texto_paginas(caminho):
             p.close()
     limpa = lambda d: {k: t for k, v in d.items()
                        if (t := re.sub(r"\s+", " ", "".join(v)).strip())}
-    return {k: "".join(v) for k, v in marcado.items()}, limpa(artefactos), limpa(soltos), texto, imagens
+    return {k: "".join(v) for k, v in marcado.items()}, limpa(artefactos), limpa(soltos), texto, imagens, vazias
 
 
 def ler(caminho):
     doc = Documento(str(caminho))
-    textos, doc.artefactos, doc.sem_etiqueta, doc.tem_texto, doc.tem_imagens = _texto_paginas(caminho)
+    textos, doc.artefactos, doc.sem_etiqueta, doc.tem_texto, doc.tem_imagens, doc.vazias = _texto_paginas(caminho)
     with pikepdf.open(caminho) as pdf:
         raiz = pdf.Root
         doc.paginas = len(pdf.pages)

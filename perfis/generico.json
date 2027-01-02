@@ -22,6 +22,8 @@
   "lista-falsa": "Usar a função de lista em vez de escrever as marcas à mão.",
   "texto-solto": "Etiquetar o texto ou marcá-lo como artefacto, se for decorativo ou repetido.",
   "texto-ignorado": "Confirmar que o texto é repetido ou decorativo. Se tiver informação única, etiquetá-lo.",
+  "pagina-vazia": "Confirmar que não falta conteúdo. Se a página não fizer falta, retirá-la na origem.",
+  "pac": "Abrir o PDF no PAC, no separador indicado pelo relatório, para ver cada elemento com falha.",
   "estrutura-mudou": "Rever as diferenças. Se estiverem certas, aprovar a nova estrutura; se não, corrigir a origem.",
   "tipos-letra": "Incorporar os tipos de letra no PDF e confirmar que o texto se copia sem caracteres trocados.",
   "anotacoes": "Rever as ligações e os campos: etiqueta certa, descrição e ordem de tabulação.",

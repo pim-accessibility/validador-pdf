@@ -1,13 +1,13 @@
 """Linha de comandos: python -m validador validar|aprovar"""
 import argparse
 import json
+import signal
 import sys
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-from . import __version__, comparar, regras, relatorio, verapdf
-from .estrutura import ler
+from . import __version__, comparar, isolar, pac, regras, relatorio, verapdf
 
 DESFAZER = "Deixar só a que vale na pasta das aprovações e mover as outras para fora."
 
@@ -20,6 +20,11 @@ def pdfs_de(entrada):
 
 
 def validar(a):
+    with isolar.Leitor(a.limite) as leitor:
+        return _validar(a, leitor)
+
+
+def _validar(a, leitor):
     lista, base = pdfs_de(a.entrada)
     if not lista:
         print(f"Não há PDF em {a.entrada}.")
@@ -37,8 +42,9 @@ def validar(a):
         erro = "O veraPDF não foi encontrado neste computador. Abrir o instalador outra vez: instalar.bat no Windows, instalar-mac.command no Mac."
     else:
         try:
-            vera, versao, bruto = verapdf.correr(lista, base, a.norma, comando)
-            (saida / "verapdf.xml").write_bytes(bruto)
+            vera, versao, brutos = verapdf.correr(lista, base, a.norma, comando, a.limite)
+            for i, bruto in enumerate(brutos, 1):
+                (saida / ("verapdf.xml" if len(brutos) == 1 else f"verapdf-{i:03}.xml")).write_bytes(bruto)
         except (RuntimeError, OSError, ValueError) as ex:
             erro = f"O veraPDF deu erro: {ex}"
 
@@ -47,10 +53,14 @@ def validar(a):
     aprovacoes, ilegiveis, duplicadas = comparar.indice(a.aprovadas)
     avisos = [f"Não foi possível ler a estrutura aprovada {f}: {ex}" for f, ex, _ in ilegiveis]
     avisos += [f"Há mais do que uma aprovação do mesmo PDF e nenhuma foi usada: {', '.join(map(str, fs))}. {DESFAZER}" for fs in duplicadas.values()]
+    usar_pac = bool(a.pac or a.correr_pac)
+    do_pac, sem_pac, avisos_pac = (pac.juntar(a.pac, lista, leitor) if a.pac else pac.correr(lista, saida / "pac", a.limite, leitor) if a.correr_pac else ({}, {}, []))
+    avisos += avisos_pac
     docs = []
     for pdf in lista:
         nome = pdf.relative_to(base).as_posix()
-        d = {"nome": nome, "doc": None, "problemas": [], "dif": [], "faltas": [], "aprovacao_de": None, "verapdf": "Não executado", "estrutura": "Não existe"}
+        d = {"nome": nome, "doc": None, "problemas": [], "dif": [], "faltas": [], "aprovacao_de": None, "verapdf": "Não executado", "estrutura": "Não existe",
+             "pac": None}
         docs.append(d)
         if pdf in vera:
             ok, ps = vera[pdf]
@@ -60,8 +70,17 @@ def validar(a):
                 d["faltas"].append("O veraPDF não analisou este documento.")
         else:
             d["faltas"].append("O veraPDF não foi executado.")
+        if pdf in do_pac:
+            d["pac"] = do_pac[pdf]
+            d["problemas"] += pac.problemas(do_pac[pdf])
+        elif usar_pac:
+            d["faltas"].append(sem_pac[pdf])
         try:
-            d["doc"] = doc = ler(pdf)
+            d["doc"] = doc = leitor.ler(pdf)
+        except TimeoutError as ex:
+            d["erro"] = str(ex)
+            d["faltas"].append(f"{ex} As regras próprias e a estrutura aprovada não foram verificadas.")
+            continue
         except Exception as ex:  # um PDF estragado não pode parar os outros
             d["erro"] = f"{type(ex).__name__}: {ex}"
             d["problemas"].append(regras.Problema("ilegivel", regras.FALHA, "Não foi possível abrir o ficheiro", "Não aplicável",
@@ -99,33 +118,47 @@ def validar(a):
     if por_analisar:
         avisos.append(f"O veraPDF não analisou {relatorio.plural(por_analisar, 'documento', 'documentos')}. Ver a coluna veraPDF.")
     info = {"avisos": avisos, "data": agora.strftime("%d/%m/%Y, %H:%M"), "versao": __version__, "verapdf_versao": versao, "verapdf_erro": erro,
+            "pac": usar_pac,
             "norma": {"ua1": "PDF/UA-1", "ua2": "PDF/UA-2"}[a.norma], "idioma": a.idioma}
     (saida / "relatorio.html").write_text(relatorio.gerar(docs, perfil, info), encoding="utf-8")
     (saida / "resultados.json").write_text(json.dumps(
         {**info, "documentos": [{"nome": d["nome"], "resultado": r, "verapdf": d["verapdf"], "estrutura": d["estrutura"],
-                                 "aprovacao_de": d["aprovacao_de"], "faltas": d["faltas"], "problemas": [asdict(p) for p in d["problemas"]]} for d, r in zip(docs, resultados)]},
+                                 "aprovacao_de": d["aprovacao_de"], "faltas": d["faltas"], "pac": resumo_pac(d["pac"]), "problemas": [asdict(p) for p in d["problemas"]]} for d, r in zip(docs, resultados)]},
         ensure_ascii=False, indent=1), encoding="utf-8")
 
     for d, r in zip(docs, resultados):
         print(f"{r:24} {d['nome']}")
     if erro:
         print(f"\nAVISO: nível 1 não executado. {erro}")
+    if a.bloquear_mudancas and (n := sum(d["estrutura"] == "Não existe" for d in docs)):
+        avisos = avisos + [f"{n} de {len(docs)} PDF sem estrutura aprovada: nesses, --bloquear-mudancas não verifica nada."]
     for x in avisos:
         print(f"\nAVISO: {x}")
     print(f"\nRelatório: {(saida / 'relatorio.html').resolve()}")
     if a.abrir:
         import webbrowser
         webbrowser.open((saida / "relatorio.html").resolve().as_uri())
-    if not a.falhar:
+    if not (a.falhar or a.bloquear_mudancas):
         return 0
     if regras.FALHA in resultados:
         return 1
     # Dispensar o veraPDF com --sem-verapdf é uma escolha, não um erro.
     faltas = [f for d in docs for f in d["faltas"] if not (a.sem_verapdf and f == "O veraPDF não foi executado.")]
-    return 3 if faltas else 0
+    if faltas:
+        return 3
+    return 4 if a.bloquear_mudancas and any(d["dif"] for d in docs) else 0
+
+
+def resumo_pac(r):
+    return None if r is None else {"versao": r["versao"], "resumo": pac.resumo(r), "pontos": r["pontos"]}
 
 
 def aprovar(a):
+    with isolar.Leitor(a.limite) as leitor:
+        return _aprovar(a, leitor)
+
+
+def _aprovar(a, leitor):
     lista, base = pdfs_de(a.entrada)
     if not lista:
         print(f"Não há PDF em {a.entrada}.")
@@ -141,7 +174,7 @@ def aprovar(a):
         nome, chave = pdf.relative_to(base).as_posix(), chaves[pdf]
         motivo, fs = None, []
         try:
-            doc = ler(pdf)
+            doc = leitor.ler(pdf)
             if doc.etiquetado:
                 dados = comparar.conteudo(doc, a.por, a.aprovadas)
             else:
@@ -198,7 +231,16 @@ def janela(a):
     return subprocess.run([str(gui)], env=verapdf.ambiente()).returncode
 
 
+def segundos(x):
+    n = int(x)
+    if n < 1:
+        raise argparse.ArgumentTypeError("tem de ser 1 ou mais")
+    return n
+
+
 def main(argv=None):
+    # Um pedido para terminar também fecha o veraPDF, o contentor e a leitura.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     for s in (sys.stdout, sys.stderr):  # acentos na consola do Windows
         if hasattr(s, "reconfigure"):
             s.reconfigure(encoding="utf-8", errors="replace")
@@ -214,6 +256,10 @@ def main(argv=None):
     v.add_argument("--docker", action="store_true", help="corre o veraPDF com Docker")
     v.add_argument("--sem-verapdf", action="store_true")
     v.add_argument("--falhar", action="store_true", help="termina com código 1 se houver falhas, ou 3 se faltarem verificações")
+    v.add_argument("--bloquear-mudancas", action="store_true", help="como --falhar, e termina com código 4 se a estrutura for diferente da aprovada")
+    x = v.add_mutually_exclusive_group()
+    x.add_argument("--pac", metavar="PASTA", help="junta os relatórios WCAG exportados do PAC para esta pasta")
+    x.add_argument("--correr-pac", action="store_true", help="experimental, só Windows: abre o PAC e exporta os relatórios. Não mexer no rato nem no teclado")
     v.add_argument("--abrir", action="store_true", help="abre o relatório no browser")
     v.set_defaults(f=validar)
     j = sub.add_parser("janela-verapdf", help="abre a janela do veraPDF")
@@ -224,6 +270,8 @@ def main(argv=None):
     p.add_argument("--aprovadas", default="estruturas-aprovadas")
     p.add_argument("--substituir", action="store_true", help="substitui a aprovação de outro ficheiro com o mesmo nome")
     p.set_defaults(f=aprovar)
+    for q in (v, p):
+        q.add_argument("--limite", type=segundos, default=isolar.LIMITE, help=f"segundos por PDF em cada verificação (predefinição: {isolar.LIMITE})")
     a = ap.parse_args(argv)
     return a.f(a)
 

@@ -62,6 +62,8 @@ CATALOGO = {
                     "O leitor de ecrã pode não ler este texto."),
     "texto-ignorado": ("Texto marcado como artefacto: confirmar que não faz falta", "EN 301 549 10.1.3.1",
                        "O leitor de ecrã não lê este texto."),
+    "pagina-vazia": ("Há páginas sem nenhum conteúdo", "Boa prática, sem critério próprio",
+                     "Quem usa leitor de ecrã pode pensar que o documento acabou ou que falta conteúdo."),
     "estrutura-mudou": ("A estrutura é diferente da que foi aprovada", "EN 301 549 10.1.3.1 e 10.1.3.2",
                         "A ordem de leitura ou as etiquetas podem ter piorado."),
 }
@@ -91,6 +93,8 @@ def avaliar(doc, idioma="pt-PT"):
 
     if not doc.tem_texto and doc.tem_imagens:
         add("digitalizado", FALHA)
+    for pg in doc.vazias:
+        add("pagina-vazia", REVER, pg)
     if doc.bloqueia_apoio:
         add("bloqueado", FALHA)
     if not doc.titulo:
